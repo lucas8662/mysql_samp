@@ -77,26 +77,26 @@ native orm_destroy(ORM:id);
 native ORM_Error:orm_errno(ORM:id);
 
 native orm_apply_cache(ORM:id, row);
-native orm_select(ORM:id, callback[] = "", format[] = "", {Float, _}:...);
+native orm_select(ORM:id, const callback[] = "", const format[] = "", {Float, _}:...);
 /*
-native orm_select_inline(ORM:id, callback:Callback, format[], {Float,_}:...); //y_inline
+native orm_select_inline(ORM:id, callback:Callback, const format[], {Float,_}:...); //y_inline
 */
 native orm_update(ORM:id);
-native orm_insert(ORM:id, callback[] = "", format[] = "", {Float, _}:...);
+native orm_insert(ORM:id, const callback[] = "", const format[] = "", {Float, _}:...);
 /*
-native orm_insert_inline(ORM:id, callback:Callback, format[], {Float,_}:...); //y_inline
+native orm_insert_inline(ORM:id, callback:Callback, const format[], {Float,_}:...); //y_inline
 */
 native orm_delete(ORM:id, bool:clearvars=true);
 
-native orm_load(ORM:id, callback[] = "", format[] = "", {Float, _}:...) = orm_select;
-native orm_save(ORM:id, callback[] = "", format[] = "", {Float, _}:...);
+native orm_load(ORM:id, const callback[] = "", const format[] = "", {Float, _}:...) = orm_select;
+native orm_save(ORM:id, const callback[] = "", const format[] = "", {Float, _}:...);
 
-native orm_addvar_int(ORM:id, &var, varname[]);
-native orm_addvar_float(ORM:id, &Float:var, varname[]);
-native orm_addvar_string(ORM:id, var[], var_maxlen, varname[]);
+native orm_addvar_int(ORM:id, &var, const varname[]);
+native orm_addvar_float(ORM:id, &Float:var, const varname[]);
+native orm_addvar_string(ORM:id, var[], var_maxlen, const varname[]);
 
-native orm_delvar(ORM:id, varname[]);
-native orm_setkey(ORM:id, varname[]);
+native orm_delvar(ORM:id, const varname[]);
+native orm_setkey(ORM:id, const varname[]);
 
 
 // MySQL functions
@@ -114,17 +114,17 @@ native mysql_option(E_MYSQL_OPTION:type, value);
 native mysql_errno(connectionHandle = 1);
 native mysql_error(destination[], connectionHandle = 1, max_len = sizeof(destination));
 native mysql_escape_string(const source[], destination[], connectionHandle = 1, max_len = sizeof(destination));
-native mysql_format(connectionHandle, output[], len, format[], {Float,_}:...);
-native mysql_pquery(connectionHandle, query[], callback[] = "", format[] = "", {Float,_}:...);
+native mysql_format(connectionHandle, output[], len, const format[], {Float,_}:...);
+native mysql_pquery(connectionHandle, const query[], const callback[] = "", const format[] = "", {Float,_}:...);
 /*
-native mysql_pquery_inline(connHandle, query[], callback:Callback, format[], {Float,_}:...); //y_inline
+native mysql_pquery_inline(connHandle, const query[], callback:Callback, const format[], {Float,_}:...); //y_inline
 */
-native mysql_tquery(connectionHandle, query[], callback[] = "", format[] = "", {Float,_}:...);
+native mysql_tquery(connectionHandle, const query[], const callback[] = "", const format[] = "", {Float,_}:...);
 /*
-native mysql_tquery_inline(connHandle, query[], callback:Callback, format[], {Float,_}:...); //y_inline
+native mysql_tquery_inline(connHandle, const query[], callback:Callback, const format[], {Float,_}:...); //y_inline
 */
-native Cache:mysql_query(conhandle, query[], bool:use_cache = true);
-native mysql_tquery_file(connectionHandle, const file_path[], callback[] = "", format[] = "", {Float,_}:...);
+native Cache:mysql_query(conhandle, const query[], bool:use_cache = true);
+native mysql_tquery_file(connectionHandle, const file_path[], const callback[] = "", const format[] = "", {Float,_}:...);
 native Cache:mysql_query_file(connectionHandle, const file_path[], bool:use_cache = false);
 
 // Prepared statements. Parameter indexes begin at 0.
@@ -146,7 +146,7 @@ native mysql_transaction_rollback(MySQLTransaction:transaction);
 
 native mysql_stat(destination[], connectionHandle = 1, max_len = sizeof(destination));
 native mysql_get_charset(destination[], connectionHandle = 1, max_len = sizeof(destination));
-native mysql_set_charset(charset[], connectionHandle = 1);
+native mysql_set_charset(const charset[], connectionHandle = 1);
 
 
 // Cache functions
