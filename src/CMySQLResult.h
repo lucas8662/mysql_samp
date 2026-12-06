@@ -73,8 +73,25 @@ public:
 	}
 
 
+	// A query with several statements (or a CALL) produces several results.
+	// The first one owns the others and is what gets cached, saved and
+	// deleted; Selected() is the one the cache natives currently read.
+	inline size_t GetResultCount() const
+	{
+		return 1 + m_Extra.size();
+	}
+	bool SelectResult(size_t index);
+	inline CMySQLResult *Selected()
+	{
+		return m_Selected == 0 ? this : m_Extra[m_Selected - 1];
+	}
+	CMySQLResult *GetResult(size_t index);
+	void AppendResult(CMySQLResult *result);
+
 	CMySQLResult();
 	~CMySQLResult();
+	CMySQLResult(const CMySQLResult &) = delete;
+	CMySQLResult &operator=(const CMySQLResult &) = delete;
 	friend struct TestAccess; //tests/TestAccess.h
 private:
 
@@ -93,6 +110,9 @@ private:
 
 	string m_Query;
 	unsigned int m_ExecTime[2];
+
+	vector<CMySQLResult *> m_Extra;
+	size_t m_Selected;
 };
 
 enum E_EXECTIME_UNIT

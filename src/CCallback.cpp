@@ -1,5 +1,8 @@
 #include "main.h"
 #include "CCallback.h"
+
+#include <algorithm>
+#include <cstring>
 #include "CMySQLHandle.h"
 #include "CMySQLQuery.h"
 #include "CMySQLResult.h"
@@ -103,7 +106,7 @@ void CCallback::ProcessCallbacks()
 
 					while (!query->Callback.Params.empty())
 					{
-						std::variant<cell, string> value = std::move(query->Callback.Params.top());
+						std::variant<cell, string, std::vector<cell> > value = std::move(query->Callback.Params.top());
 						if (cell *number = std::get_if<cell>(&value))
 						{
 							if (pass_by_ref)
@@ -115,6 +118,13 @@ void CCallback::ProcessCallbacks()
 							}
 							else
 								amx_Push(amx, *number);
+						}
+						else if (std::vector<cell> *array = std::get_if<std::vector<cell> >(&value))
+						{
+							cell tmp_addr;
+							amx_PushArray(amx, &tmp_addr, NULL, array->data(), static_cast<int>(array->size()));
+							if (amx_mem_addr < 0)
+								amx_mem_addr = tmp_addr;
 						}
 						else
 						{
@@ -158,7 +168,7 @@ void CCallback::ProcessCallbacks()
 }
 
 
-void CCallback::FillCallbackParams(stack< std::variant<cell, string> > &dest, const char *format, AMX* amx, cell* params, const int ConstParamCount)
+void CCallback::FillCallbackParams(stack< std::variant<cell, string, std::vector<cell> > > &dest, const char *format, AMX* amx, cell* params, const int ConstParamCount)
 {
 	if (format == NULL || !(*format))
 		return ;
@@ -174,9 +184,25 @@ void CCallback::FillCallbackParams(stack< std::variant<cell, string> > &dest, co
 			case 'd':
 			case 'i':
 			case 'f':
+			case 'b':
 				amx_GetAddr(amx, params[ConstParamCount + ParamIdx], &AddressPtr);
 				dest.push(*AddressPtr);
 				break;
+			case 'a':
+			{
+				// CheckCallbackFormat made sure the size follows and the
+				// whole array lies inside the script's memory.
+				cell *size_ptr = NULL;
+				amx_GetAddr(amx, params[ConstParamCount + ParamIdx + 1], &size_ptr);
+				amx_GetAddr(amx, params[ConstParamCount + ParamIdx], &AddressPtr);
+				const size_t size = static_cast<size_t>(*size_ptr);
+				// amx_PushArray needs at least one cell; the script still gets the real size.
+				std::vector<cell> array(size > 0 ? size : 1, 0);
+				if (size > 0)
+					std::copy(AddressPtr, AddressPtr + size, array.begin());
+				dest.push(std::move(array));
+				break;
+			}
 			case 'z':
 			case 's':
 				amx_StrParam(amx, params[ConstParamCount + ParamIdx], StrBuf);
@@ -187,6 +213,54 @@ void CCallback::FillCallbackParams(stack< std::variant<cell, string> > &dest, co
 		}
 		ParamIdx++;
 	} while (*(++format));
+}
+
+bool CCallback::CheckCallbackFormat(const char *native, const char *format, AMX *amx, cell *params, const int ConstParamCount)
+{
+	if (format == NULL)
+		return true;
+
+	const size_t length = strlen(format);
+	if (length != static_cast<size_t>((params[0] / static_cast<cell>(sizeof(cell))) - ConstParamCount))
+	{
+		CLog::Get()->LogFunction(LOG_ERROR, native, "callback parameter count does not match format specifier length");
+		return false;
+	}
+
+	for (size_t i = 0; i < length; ++i)
+	{
+		if (format[i] != 'a')
+			continue;
+		if (i + 1 >= length || (format[i + 1] != 'd' && format[i + 1] != 'i'))
+		{
+			CLog::Get()->LogFunction(LOG_ERROR, native, "callback format specifier 'a' must be followed by 'd' or 'i' holding the array size");
+			return false;
+		}
+
+		cell *size_ptr = NULL;
+		if (amx_GetAddr(amx, params[ConstParamCount + i + 2], &size_ptr) != AMX_ERR_NONE || size_ptr == NULL)
+		{
+			CLog::Get()->LogFunction(LOG_ERROR, native, "invalid callback array size argument");
+			return false;
+		}
+		const cell size = *size_ptr;
+		if (size < 0 || size > MAX_CALLBACK_ARRAY_SIZE)
+		{
+			CLog::Get()->LogFunction(LOG_ERROR, native, "invalid callback array size (%d, allowed 0 to %d)", size, MAX_CALLBACK_ARRAY_SIZE);
+			return false;
+		}
+
+		// Both ends of the array must be valid script memory.
+		const cell array_addr = params[ConstParamCount + i + 1];
+		cell *first = NULL, *last = NULL;
+		if (amx_GetAddr(amx, array_addr, &first) != AMX_ERR_NONE || first == NULL
+			|| (size > 0 && (amx_GetAddr(amx, array_addr + (size - 1) * static_cast<cell>(sizeof(cell)), &last) != AMX_ERR_NONE || last == NULL)))
+		{
+			CLog::Get()->LogFunction(LOG_ERROR, native, "callback array of size %d does not fit in script memory", size);
+			return false;
+		}
+	}
+	return true;
 }
 
 void CCallback::ClearByHandle(CMySQLHandle *handle)

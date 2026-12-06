@@ -111,6 +111,8 @@ namespace Native
 	AMX_DECLARE_NATIVE(cache_get_value_name_float);
 	AMX_DECLARE_NATIVE(cache_is_value_name_null);
 	AMX_DECLARE_NATIVE(cache_get_field_type);
+	AMX_DECLARE_NATIVE(cache_get_result_count);
+	AMX_DECLARE_NATIVE(cache_set_result);
 	AMX_DECLARE_NATIVE(cache_unset_active);
 	AMX_DECLARE_NATIVE(cache_is_any_active);
 };

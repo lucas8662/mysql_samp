@@ -43,7 +43,7 @@ public:
 		return OrmHandle.at(id);
 	}
 
-	bool ApplyActiveResult(unsigned int row);
+	bool ApplyActiveResult(unsigned int row, size_t result_idx = 0);
 
 	bool GenerateSelectQuery(string &dest);
 	void ApplySelectResult(CMySQLResult *result);

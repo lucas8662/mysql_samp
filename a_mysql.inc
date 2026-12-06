@@ -51,7 +51,8 @@ enum ORM_Error
 enum E_MYSQL_OPTION
 {
 	DUPLICATE_CONNECTIONS,
-	LOG_TRUNCATE_DATA
+	LOG_TRUNCATE_DATA,
+	MULTI_STATEMENTS // for connections created afterwards; mysql.ini: multi_statements
 };
 
 enum E_EXECTIME_UNIT
@@ -114,7 +115,7 @@ native orm_destroy(ORM:id);
 
 native ORM_Error:orm_errno(ORM:id);
 
-native orm_apply_cache(ORM:id, row);
+native orm_apply_cache(ORM:id, row, result_idx = 0);
 native orm_select(ORM:id, const callback[] = "", const format[] = "", {Float, _}:...);
 /*
 native orm_select_inline(ORM:id, callback:Callback, const format[], {Float,_}:...); //y_inline
@@ -154,6 +155,8 @@ native mysql_errno(connectionHandle = 1);
 native mysql_error(destination[], connectionHandle = 1, max_len = sizeof(destination));
 native mysql_escape_string(const source[], destination[], connectionHandle = 1, max_len = sizeof(destination));
 native mysql_format(connectionHandle, output[], len, const format[], {Float,_}:...);
+// Callback format: d/i (integer), f (float), s/z (string), b (bool) and
+// a (array, must be followed by d/i with its size; the array is copied).
 native mysql_pquery(connectionHandle, const query[], const callback[] = "", const format[] = "", {Float,_}:...);
 /*
 native mysql_pquery_inline(connHandle, const query[], callback:Callback, const format[], {Float,_}:...); //y_inline
@@ -230,6 +233,18 @@ native cache_get_value_name_bool(row_idx, const column_name[], &bool:destination
 native cache_is_value_name_null(row_idx, const column_name[], &bool:destination);
 
 native E_MYSQL_FIELD_TYPE:cache_get_field_type(field_index);
+
+// A query with several statements (MULTI_STATEMENTS) or a CALL returns one
+// result per statement. The cache natives read the result selected with
+// cache_set_result (0 = first, the default).
+native cache_get_result_count(&destination);
+native cache_set_result(result_index);
+stock cache_num_results()
+{
+	new result_count;
+	cache_get_result_count(result_count);
+	return result_count;
+}
 native cache_unset_active();
 native bool:cache_is_any_active();
 

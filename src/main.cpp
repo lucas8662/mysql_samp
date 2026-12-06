@@ -154,6 +154,8 @@ extern "C" const AMX_NATIVE_INFO native_list[] =
 	AMX_DEFINE_NATIVE(cache_get_value_name_float)
 	AMX_DEFINE_NATIVE(cache_is_value_name_null)
 	AMX_DEFINE_NATIVE(cache_get_field_type)
+	AMX_DEFINE_NATIVE(cache_get_result_count)
+	AMX_DEFINE_NATIVE(cache_set_result)
 	AMX_DEFINE_NATIVE(cache_unset_active)
 	AMX_DEFINE_NATIVE(cache_is_any_active)
 	{NULL, NULL}

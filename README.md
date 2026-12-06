@@ -100,8 +100,8 @@ negativos, fora da faixa ou inválidos são rejeitados nas conexões diretas e
 por arquivo.
 
 O arquivo aceita `host`, `user`, `password`, `database`, `port`,
-`auto_reconnect`, `pool_size`, `ssl_enable`, `ssl_key_file`, `ssl_cert_file`,
-`ssl_ca_file`, `ssl_ca_path` e `ssl_cipher`. Quando `ssl_enable = true`, as
+`auto_reconnect`, `pool_size`, `multi_statements`, `ssl_enable`, `ssl_key_file`,
+`ssl_cert_file`, `ssl_ca_file`, `ssl_ca_path` e `ssl_cipher`. Quando `ssl_enable = true`, as
 conexões principal, em thread e do pool usam TLS.
 
 Também há a versão direta para TLS, mantendo a ordem de argumentos R39-6:
@@ -173,6 +173,67 @@ cache_get_value_int(0, 0, id);      // = cache_get_value_index_int
   algum cache ativo.
 - `orm_clear_vars(orm)` zera todas as variáveis associadas ao ORM, inclusive a
   chave.
+
+### Vários resultados: `CALL` e várias queries de uma vez
+
+Um `CALL` de stored procedure devolve um resultado por `SELECT`, mais o status
+do próprio `CALL`. Antes, só o primeiro ficava disponível; agora todos ficam no
+cache, e `cache_set_result` escolhe qual as natives de cache leem.
+
+```pawn
+mysql_tquery(g_SQL, "CALL carregar_conta(42)", "OnContaCarregada");
+
+public OnContaCarregada()
+{
+    new total;
+    cache_get_result_count(total);   // ou cache_num_results()
+
+    cache_set_result(0);             // 1º SELECT da procedure (padrão)
+    // ... cache_get_value_name(...)
+    cache_set_result(1);             // 2º SELECT
+    // ...
+}
+```
+
+- O índice começa em `0`, que é o selecionado por padrão. Um índice inválido
+  retorna `0` e mantém a seleção atual.
+- Cada resultado tem as próprias linhas, colunas, `cache_affected_rows`,
+  `cache_insert_id` e `cache_warning_count`. Um `cache_save` guarda todos.
+- `orm_apply_cache(orm, linha, resultado = 0)` aceita o índice do resultado.
+
+Para mandar várias queries separadas por `;` em uma única chamada, ative
+`multi_statements` antes de conectar:
+
+```pawn
+mysql_option(MULTI_STATEMENTS, 1);   // vale para as conexões criadas depois
+new g_SQL = mysql_connect(...);
+// ou, no mysql.ini: multi_statements = true
+```
+
+Fica desativado por padrão porque, com ele, uma SQL injection pode executar
+qualquer comando extra. Se uma das queries falhar, as anteriores já foram
+executadas, o callback não é chamado e `OnQueryError` recebe o erro.
+
+### Arrays e bool nos parâmetros do callback
+
+Além de `d`, `i`, `f` e `s`, o formato do callback aceita:
+
+- `a`: um array, que **precisa** ser seguido de `d` ou `i` com o tamanho. O
+  callback recebe o array e o tamanho. O plugin copia o array na hora da
+  chamada; mudanças posteriores não afetam o callback. Tamanho máximo: 65536
+  células.
+- `b`: um bool (igual a `d`).
+
+```pawn
+new itens[3] = { 10, 20, 30 };
+mysql_tquery(g_SQL, "UPDATE ...", "OnSalvo", "adb", itens, sizeof itens, true);
+
+forward OnSalvo(const itens[], tamanho, bool:notificar);
+public OnSalvo(const itens[], tamanho, bool:notificar) { ... }
+```
+
+Um `a` sem o tamanho em seguida, ou com tamanho negativo ou acima do limite,
+faz a native retornar `0` sem enviar a query.
 
 ## Compilação local
 

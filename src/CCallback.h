@@ -6,6 +6,7 @@
 #include <stack>
 #include <string>
 #include <variant>
+#include <vector>
 #include <map>
 #include <memory>
 #include <deque>
@@ -16,6 +17,9 @@ using std::string;
 
 #include "main.h"
 
+
+// Largest array a callback may receive through the 'a' specifier (cells).
+const cell MAX_CALLBACK_ARRAY_SIZE = 65536;
 
 class CMySQLHandle;
 class CMySQLQuery;
@@ -51,7 +55,11 @@ public:
 	}
 
 
-	void FillCallbackParams(stack< std::variant<cell, string> > &dest, const char *format, AMX* amx, cell* params, const int ConstParamCount);
+	// Checks a callback format against the arguments passed to the native
+	// (one argument per specifier; 'a' must be followed by 'd'/'i' holding
+	// the array size). Logs and returns false when it does not fit.
+	bool CheckCallbackFormat(const char *native, const char *format, AMX *amx, cell *params, const int ConstParamCount);
+	void FillCallbackParams(stack< std::variant<cell, string, std::vector<cell> > > &dest, const char *format, AMX* amx, cell* params, const int ConstParamCount);
 
 
 	void QueueQuery(std::unique_ptr<CMySQLQuery> query);

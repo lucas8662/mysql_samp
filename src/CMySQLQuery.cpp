@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 namespace chrono = std::chrono;
 
 static std::atomic<unsigned int> NextQueryId(1);
@@ -369,6 +370,34 @@ bool CMySQLQuery::ExecutePrepared(MYSQL *mysql_connection)
 	return success;
 }
 
+void CMySQLQuery::SetError(const char *log_funcname, int error_id, const char *error)
+{
+	const string error_str(error != NULL ? error : "");
+	CLog::Get()->LogFunction(LOG_ERROR, log_funcname, "(error #%d) %s (Query: \"%s\")", error_id, error_str.c_str(), Query.c_str());
+
+	if (!Unthreaded)
+	{
+		//forward OnQueryError(error_id, error[], callback[], query[], connectionHandle);
+		//recycle these structures, change some data
+
+		Orm.Object = NULL;
+		Orm.Type = 0;
+
+		while (Callback.Params.size() > 0)
+			Callback.Params.pop();
+
+		Callback.Params.push(static_cast<cell>(error_id));
+		Callback.Params.push(error_str);
+		Callback.Params.push(Callback.Name);
+		Callback.Params.push(Query);
+		Callback.Params.push(static_cast<cell>(Handle->GetID()));
+
+		Callback.Name = "OnQueryError";
+
+		CLog::Get()->LogFunction(LOG_DEBUG, log_funcname, "error will be triggered in OnQueryError");
+	}
+}
+
 bool CMySQLQuery::Execute(MYSQL *mysql_connection)
 {
 	if (IsPreparedStatement)
@@ -394,69 +423,73 @@ bool CMySQLQuery::Execute(MYSQL *mysql_connection)
 
 		CLog::Get()->LogFunction(LOG_DEBUG, log_funcname, "query was successfully executed within %u.%03u milliseconds", query_exec_time_milli, query_exec_time_micro-(query_exec_time_milli*1000));
 
-		MYSQL_RES *mysql_result = mysql_store_result(mysql_connection); //this has to be here
-
 		//why should we process the result if it won't and can't be used? (except for ORM objects and unthreaded queries)
-		bool is_orm = Orm.Object != NULL && (Orm.Type == ORM_QUERYTYPE_SELECT || Orm.Type == ORM_QUERYTYPE_INSERT);
-		if (Unthreaded || is_orm || Callback.Name.length() > 0)
-		{
-			if (StoreResult(mysql_connection, mysql_result) == false)
-			{
-				CLog::Get()->LogFunction(LOG_ERROR, log_funcname, "an error occured while storing the result: (error #%d) \"%s\"", mysql_errno(mysql_connection), mysql_error(mysql_connection));
-				// Never hand a half-built result (row count set, row data missing)
-				// to a callback or the cache natives.
-				delete Result;
-				Result = NULL;
-				Callback.Name.clear();
-			}
-			else
-			{
-				Result->m_Query = Query;
-				Result->m_ExecTime[UNIT_MILLISECONDS] = query_exec_time_milli;
-				Result->m_ExecTime[UNIT_MICROSECONDS] = query_exec_time_micro;
-			}
-		}
-		else  //no callback was specified
+		const bool is_orm = Orm.Object != NULL && (Orm.Type == ORM_QUERYTYPE_SELECT || Orm.Type == ORM_QUERYTYPE_INSERT);
+		const bool keep_results = Unthreaded || is_orm || Callback.Name.length() > 0;
+		if (!keep_results)
 			CLog::Get()->LogFunction(LOG_DEBUG, log_funcname, "no callback specified, skipping result saving");
 
-		if (mysql_result != NULL)
-			mysql_free_result(mysql_result);
+		// Every statement (several with multi_statements, or a CALL) yields a
+		// result; keep them all so cache_set_result can switch between them.
+		bool store_failed = false;
+		int next_result;
+		do
+		{
+			MYSQL_RES *mysql_result = mysql_store_result(mysql_connection);
+			if (keep_results)
+			{
+				CMySQLResult *result = BuildResult(mysql_connection, mysql_result);
+				if (result == NULL)
+					store_failed = true;
+				else if (Result == NULL)
+				{
+					Result = result;
+					Result->m_Query = Query;
+					Result->m_ExecTime[UNIT_MILLISECONDS] = query_exec_time_milli;
+					Result->m_ExecTime[UNIT_MICROSECONDS] = query_exec_time_micro;
+				}
+				else
+					Result->AppendResult(result);
+			}
+			else if (mysql_result == NULL && mysql_field_count(mysql_connection) != 0)
+				store_failed = true;
 
-		//process all further result sets - just free them all to avoid desync
-		while (mysql_next_result(mysql_connection) == 0)
-			mysql_free_result(mysql_store_result(mysql_connection));
+			if (mysql_result != NULL)
+				mysql_free_result(mysql_result);
+			if (store_failed)
+				break;
+			next_result = mysql_next_result(mysql_connection);
+		} while (next_result == 0);
+
+		if (store_failed)
+		{
+			CLog::Get()->LogFunction(LOG_ERROR, log_funcname, "an error occured while storing the result: (error #%d) \"%s\"", mysql_errno(mysql_connection), mysql_error(mysql_connection));
+			// Never hand a half-built result (row count set, row data missing)
+			// to a callback or the cache natives.
+			delete Result;
+			Result = NULL;
+			Callback.Name.clear();
+			// drain the remaining results to keep the connection in sync
+			while (mysql_next_result(mysql_connection) == 0)
+				mysql_free_result(mysql_store_result(mysql_connection));
+		}
+		else if (next_result > 0)
+		{
+			// A later statement failed (multi_statements or inside a CALL):
+			// the earlier ones already ran, but the query as a whole failed.
+			delete Result;
+			Result = NULL;
+			SetError(log_funcname, mysql_errno(mysql_connection), mysql_error(mysql_connection));
+			if (!Unthreaded)
+				Handle->DecreaseQueryCounter();
+			return false;
+		}
 
 		ret_val = true;
 	}
 	else  //mysql_real_query failed
 	{
-		int error_id = mysql_errno(mysql_connection);
-		string error_str(mysql_error(mysql_connection));
-
-		CLog::Get()->LogFunction(LOG_ERROR, log_funcname, "(error #%d) %s (Query: \"%s\")", error_id, error_str.c_str(), Query.c_str());
-
-		if (!Unthreaded)
-		{
-			//forward OnQueryError(error_id, error[], callback[], query[], connectionHandle);
-			//recycle these structures, change some data
-
-			Orm.Object = NULL;
-			Orm.Type = 0;
-
-			while (Callback.Params.size() > 0)
-				Callback.Params.pop();
-
-
-			Callback.Params.push(static_cast<cell>(error_id));
-			Callback.Params.push(error_str);
-			Callback.Params.push(Callback.Name);
-			Callback.Params.push(Query);
-			Callback.Params.push(static_cast<cell>(Handle->GetID()));
-
-			Callback.Name = "OnQueryError";
-
-			CLog::Get()->LogFunction(LOG_DEBUG, log_funcname, "error will be triggered in OnQueryError");
-		}
+		SetError(log_funcname, mysql_errno(mysql_connection), mysql_error(mysql_connection));
 		ret_val = false;
 	}
 
@@ -466,14 +499,16 @@ bool CMySQLQuery::Execute(MYSQL *mysql_connection)
 }
 
 
-bool CMySQLQuery::StoreResult(MYSQL *mysql_connection, MYSQL_RES *mysql_result)
+// Copies one connector result (or the status of a statement without rows)
+// into a new CMySQLResult. Returns NULL on error.
+CMySQLResult *CMySQLQuery::BuildResult(MYSQL *mysql_connection, MYSQL_RES *mysql_result)
 {
 	if (mysql_result != NULL)
 	{
 		MYSQL_FIELD *mysql_field;
 		MYSQL_ROW mysql_row;
 
-		CMySQLResult *result_ptr = Result = new CMySQLResult;
+		std::unique_ptr<CMySQLResult> Result(new CMySQLResult);
 
 		Result->m_WarningCount = mysql_warning_count(mysql_connection);
 
@@ -501,7 +536,7 @@ bool CMySQLQuery::StoreResult(MYSQL *mysql_connection, MYSQL_RES *mysql_result)
 			mysql_row = mysql_fetch_row(mysql_result);
 			unsigned long* lengths = mysql_fetch_lengths(mysql_result);
 			if (mysql_row == NULL || lengths == NULL)
-				return false;
+				return NULL;
 
 			size_t rowSize = sizeof(char *) * (num_fields + 1);
 			for (size_t f = 0; f != num_fields; ++f)
@@ -516,11 +551,11 @@ bool CMySQLQuery::StoreResult(MYSQL *mysql_connection, MYSQL_RES *mysql_result)
 		}
 
 		if (num_rows == 0)
-			return true;
+			return Result.release();
 
-		char ***memData = result_ptr->m_Data = static_cast<char ***>(malloc(memSize));
+		char ***memData = Result->m_Data = static_cast<char ***>(malloc(memSize));
 		if (memData == NULL)
-			return false;
+			return NULL;
 		char* rowStorage = reinterpret_cast<char*>(&memData[num_rows]);
 
 		mysql_data_seek(mysql_result, 0);
@@ -529,7 +564,7 @@ bool CMySQLQuery::StoreResult(MYSQL *mysql_connection, MYSQL_RES *mysql_result)
 			mysql_row = mysql_fetch_row(mysql_result);
 			unsigned long* lengths = mysql_fetch_lengths(mysql_result);
 			if (mysql_row == NULL || lengths == NULL)
-				return false;
+				return NULL;
 
 			memData[r] = reinterpret_cast<char**>(rowStorage);
 			char* valueStorage = rowStorage + sizeof(char *) * (num_fields + 1);
@@ -548,21 +583,16 @@ bool CMySQLQuery::StoreResult(MYSQL *mysql_connection, MYSQL_RES *mysql_result)
 			memData[r][num_fields] = NULL;
 			rowStorage += rowSizes[r];
 		}
-		return true;
+		return Result.release();
 	}
 	else if (mysql_field_count(mysql_connection) == 0) //query is non-SELECT query
 	{
-		Result = new CMySQLResult;
+		CMySQLResult *Result = new CMySQLResult;
 		Result->m_WarningCount = mysql_warning_count(mysql_connection);
 		Result->m_AffectedRows = mysql_affected_rows(mysql_connection);
 		Result->m_InsertID = mysql_insert_id(mysql_connection);
-		return true;
+		return Result;
 	}
 	else //error
-	{
-		//we clear the callback name and forward it to the callback handler
-		//the callback handler free's all memory but doesn't call the callback because there's no callback name
-		Callback.Name.clear();
-		return false;
-	}
+		return NULL;
 }
