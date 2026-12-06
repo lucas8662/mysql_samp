@@ -38,6 +38,13 @@ public:
 	const char *GetRowData(unsigned int row, unsigned int fieldidx);
 	const char *GetRowDataByName(unsigned int row, const char *field);
 
+	// Unlike GetRowData, these tell an invalid row/field apart from a SQL
+	// NULL: they return false only for a bad index or unknown field name,
+	// and set data to NULL for a NULL value.
+	bool GetValue(unsigned int row, unsigned int fieldidx, const char *&data) const;
+	bool GetValueByName(unsigned int row, const char *field, const char *&data) const;
+	bool GetFieldType(unsigned int fieldidx, enum_field_types &type) const;
+
 
 	inline my_ulonglong InsertID() const 
 	{
@@ -76,6 +83,7 @@ private:
 
 	char ***m_Data;
 	vector<string> m_FieldNames;
+	vector<enum_field_types> m_FieldTypes;
 
 	my_ulonglong 
 		m_InsertID, 

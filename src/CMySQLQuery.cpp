@@ -123,9 +123,13 @@ bool CMySQLQuery::StorePreparedResult(MYSQL_STMT *statement)
 	Result->m_Rows = values.size();
 	Result->m_Fields = fieldCount;
 	Result->m_FieldNames.reserve(fieldCount);
+	Result->m_FieldTypes.reserve(fieldCount);
 	MYSQL_FIELD *field;
 	while ((field = mysql_fetch_field(metadata)) != NULL)
+	{
 		Result->m_FieldNames.push_back(field->name);
+		Result->m_FieldTypes.push_back(field->type);
+	}
 
 	vector<size_t> rowSizes(values.size());
 	size_t memorySize = sizeof(char **) * values.size();
@@ -479,9 +483,11 @@ bool CMySQLQuery::StoreResult(MYSQL *mysql_connection, MYSQL_RES *mysql_result)
 		Result->m_FieldNames.reserve(Result->m_Fields + 1);
 
 
+		Result->m_FieldTypes.reserve(Result->m_Fields);
 		while ((mysql_field = mysql_fetch_field(mysql_result)) != NULL)
 		{
 			Result->m_FieldNames.push_back(mysql_field->name);
+			Result->m_FieldTypes.push_back(mysql_field->type);
 		}
 
 		// Result rows are owned by the connector and become invalid after

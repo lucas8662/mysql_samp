@@ -75,6 +75,32 @@ const char *CMySQLResult::GetRowDataByName(unsigned int row, const char *field)
 	return NULL;
 }
 
+bool CMySQLResult::GetValue(unsigned int row, unsigned int fieldidx, const char *&data) const
+{
+	if (row >= m_Rows || fieldidx >= m_Fields || m_Data == NULL)
+		return false;
+	data = m_Data[row][fieldidx];
+	return true;
+}
+
+bool CMySQLResult::GetValueByName(unsigned int row, const char *field, const char *&data) const
+{
+	if (field == NULL)
+		return false;
+	for (unsigned int i = 0; i < m_Fields && i < m_FieldNames.size(); ++i)
+		if (m_FieldNames[i] == field)
+			return GetValue(row, i, data);
+	return false;
+}
+
+bool CMySQLResult::GetFieldType(unsigned int fieldidx, enum_field_types &type) const
+{
+	if (fieldidx >= m_FieldTypes.size())
+		return false;
+	type = m_FieldTypes[fieldidx];
+	return true;
+}
+
 CMySQLResult::CMySQLResult() :
 	m_Fields(0),
 	m_Rows(0),

@@ -98,6 +98,12 @@ public:
 	{
 		return ActiveHandle;
 	}
+	// Detaches the active cache without freeing it: an unsaved callback
+	// result is still released by CCallback once the callback returns.
+	static inline void UnsetActiveHandle()
+	{
+		ActiveHandle = NULL;
+	}
 
 	friend struct TestAccess; //tests/TestAccess.h
 private:

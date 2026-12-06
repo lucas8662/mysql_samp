@@ -131,6 +131,49 @@ não são suportadas. Na forma em thread, o callback é
 chamado apenas após a última query; qualquer falha chama `OnQueryError`. Na
 forma síncrona, `use_cache = true` salva somente o resultado da última query.
 
+### Leitura do cache no estilo R41
+
+As natives R39 (`cache_get_row`, `cache_get_field_content`...) continuam
+iguais. As natives abaixo têm o mesmo nome e assinatura do R41 e resolvem dois
+problemas das antigas: elas avisam quando falham e diferenciam `NULL` de um
+valor de verdade.
+
+```pawn
+new id, name[MAX_PLAYER_NAME], Float:money, bool:banned, bool:sem_email;
+
+if (!cache_get_value_name_int(0, "id", id))
+    return print("coluna id ausente ou valor inválido");
+
+cache_get_value_name(0, "name", name);
+cache_get_value_name_float(0, "money", money);
+cache_get_value_name_bool(0, "banned", banned);
+cache_is_value_name_null(0, "email", sem_email);
+
+// As macros escolhem a versão por nome ou por índice:
+cache_get_value_int(0, "id", id);   // = cache_get_value_name_int
+cache_get_value_int(0, 0, id);      // = cache_get_value_index_int
+```
+
+- Retornam `1` em caso de sucesso e `0` quando não há cache ativo, a linha ou
+  a coluna não existe, ou o valor não é numérico (nas versões `_int`, `_float`
+  e `_bool`). Em caso de falha, a variável de destino não é alterada.
+- `cache_is_value_index_null` / `cache_is_value_name_null` indicam se o valor
+  é `NULL` no banco. As natives antigas e `cache_get_value_*` em string
+  devolvem o texto `"NULL"` nesse caso, o que não diferencia de uma coluna que
+  contenha a palavra `NULL`; as versões numéricas falham com `NULL`.
+- As macros `cache_get_value`, `cache_get_value_int`, `cache_get_value_float`,
+  `cache_get_value_bool` e `cache_is_value_null` só reconhecem o nome da
+  coluna escrito como texto literal. Com o nome em uma variável, use a versão
+  `_name` diretamente.
+- `cache_get_field_type(indice)` retorna o tipo da coluna
+  (`E_MYSQL_FIELD_TYPE`, por exemplo `MYSQL_TYPE_LONG` ou
+  `MYSQL_TYPE_VAR_STRING`) ou `MYSQL_TYPE_INVALID`.
+- `cache_unset_active()` desativa o cache ativo sem apagá-lo; um cache salvo
+  com `cache_save` continua válido. `cache_is_any_active()` informa se há
+  algum cache ativo.
+- `orm_clear_vars(orm)` zera todas as variáveis associadas ao ORM, inclusive a
+  chave.
+
 ## Compilação local
 
 O projeto usa somente CMake e C++17, sem Boost. O mesmo `CMakeLists.txt`

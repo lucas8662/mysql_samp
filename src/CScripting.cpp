@@ -543,6 +543,19 @@ AMX_DECLARE_NATIVE(Native::orm_delvar)
 	return COrm::GetOrm(orm_id)->RemoveVariable(var_name) ? 1 : 0;
 }
 
+// native orm_clear_vars(ORM:id);
+AMX_DECLARE_NATIVE(Native::orm_clear_vars)
+{
+	const unsigned int orm_id = params[1];
+	CLog::Get()->LogFunction(LOG_DEBUG, "orm_clear_vars", "orm_id: %d", orm_id);
+
+	if (!COrm::IsValid(orm_id))
+		return ERROR_INVALID_ORM_ID("orm_clear_vars", orm_id);
+
+	COrm::GetOrm(orm_id)->ClearVariableValues();
+	return 1;
+}
+
 //native orm_setkey(ORM:id, varname[]);
 AMX_DECLARE_NATIVE(Native::orm_setkey)
 {
@@ -881,6 +894,198 @@ AMX_DECLARE_NATIVE(Native::cache_get_query_string)
 
 	amx_SetCString(amx, params[1], CMySQLHandle::GetActiveHandle()->GetActiveResult()->GetQueryString().c_str(), max_len);
 	return 1;
+}
+
+// ---------------------------------------------------------------------------
+// R41-style cache getters. They return 1 on success and 0 on failure (no
+// active cache, invalid row/field, unknown column or a value that is not a
+// number), so a real 0 can be told apart from an error. SQL NULL is reported
+// by cache_is_value_*_null; the string getters write "NULL" for it, and the
+// int/float getters fail and leave the destination untouched.
+// ---------------------------------------------------------------------------
+
+static const CMySQLResult *GetActiveResultFor(const char *native)
+{
+	CMySQLHandle *handle = CMySQLHandle::GetActiveHandle();
+	if (handle == NULL || handle->GetActiveResult() == NULL)
+	{
+		CLog::Get()->LogFunction(LOG_WARNING, native, "no active cache");
+		return NULL;
+	}
+	return handle->GetActiveResult();
+}
+
+// Reads the value at params[1] (row) and params[2] (field index, or column
+// name when by_name is set).
+static bool GetCacheValue(AMX *amx, cell *params, bool by_name, const char *native, const char *&data)
+{
+	const CMySQLResult *result = GetActiveResultFor(native);
+	if (result == NULL)
+		return false;
+
+	const unsigned int row_idx = static_cast<unsigned int>(params[1]);
+	if (by_name)
+	{
+		const char *field_name = NULL;
+		amx_StrParam(amx, params[2], field_name);
+		if (!result->GetValueByName(row_idx, field_name, data))
+		{
+			CLog::Get()->LogFunction(LOG_WARNING, native, "invalid row ('%d') or field name (\"%s\") (Query: \"%s\")",
+				params[1], field_name != NULL ? field_name : "", result->GetQueryString().c_str());
+			return false;
+		}
+	}
+	else if (!result->GetValue(row_idx, static_cast<unsigned int>(params[2]), data))
+	{
+		CLog::Get()->LogFunction(LOG_WARNING, native, "invalid row ('%d') or field index ('%d') (Query: \"%s\")",
+			params[1], params[2], result->GetQueryString().c_str());
+		return false;
+	}
+
+	if (CLog::Get()->IsLogLevel(LOG_DEBUG))
+	{
+		string shown(data != NULL ? data : "NULL");
+		if (MySQLOptions.Log_TruncateData && shown.length() > 1024)
+			shown.resize(1024);
+		CLog::Get()->LogFunction(LOG_DEBUG, native, "row: %d, data: \"%s\"", params[1], shown.c_str());
+	}
+	return true;
+}
+
+static cell GetCacheString(AMX *amx, cell *params, bool by_name, const char *native)
+{
+	const char *data = NULL;
+	if (!GetCacheValue(amx, params, by_name, native, data))
+		return 0;
+	amx_SetCString(amx, params[3], data != NULL ? data : "NULL", params[4]);
+	return 1;
+}
+
+static cell GetCacheInt(AMX *amx, cell *params, bool by_name, const char *native)
+{
+	const char *data = NULL;
+	if (!GetCacheValue(amx, params, by_name, native, data))
+		return 0;
+	int value = 0;
+	if (!ConvertStrToInt(data, value))
+	{
+		CLog::Get()->LogFunction(LOG_WARNING, native, "value \"%s\" is not an integer", data != NULL ? data : "NULL");
+		return 0;
+	}
+	cell *dest = NULL;
+	if (amx_GetAddr(amx, params[3], &dest) != AMX_ERR_NONE || dest == NULL)
+		return 0;
+	*dest = static_cast<cell>(value);
+	return 1;
+}
+
+static cell GetCacheFloat(AMX *amx, cell *params, bool by_name, const char *native)
+{
+	const char *data = NULL;
+	if (!GetCacheValue(amx, params, by_name, native, data))
+		return 0;
+	float value = 0.0f;
+	if (!ConvertStrToFloat(data, value))
+	{
+		CLog::Get()->LogFunction(LOG_WARNING, native, "value \"%s\" is not a number", data != NULL ? data : "NULL");
+		return 0;
+	}
+	cell *dest = NULL;
+	if (amx_GetAddr(amx, params[3], &dest) != AMX_ERR_NONE || dest == NULL)
+		return 0;
+	*dest = amx_ftoc(value);
+	return 1;
+}
+
+static cell GetCacheIsNull(AMX *amx, cell *params, bool by_name, const char *native)
+{
+	const char *data = NULL;
+	if (!GetCacheValue(amx, params, by_name, native, data))
+		return 0;
+	cell *dest = NULL;
+	if (amx_GetAddr(amx, params[3], &dest) != AMX_ERR_NONE || dest == NULL)
+		return 0;
+	*dest = data == NULL ? 1 : 0;
+	return 1;
+}
+
+// native cache_get_value_index(row_idx, column_idx, destination[], max_len = sizeof(destination));
+AMX_DECLARE_NATIVE(Native::cache_get_value_index)
+{
+	return GetCacheString(amx, params, false, "cache_get_value_index");
+}
+
+// native cache_get_value_index_int(row_idx, column_idx, &destination);
+AMX_DECLARE_NATIVE(Native::cache_get_value_index_int)
+{
+	return GetCacheInt(amx, params, false, "cache_get_value_index_int");
+}
+
+// native cache_get_value_index_float(row_idx, column_idx, &Float:destination);
+AMX_DECLARE_NATIVE(Native::cache_get_value_index_float)
+{
+	return GetCacheFloat(amx, params, false, "cache_get_value_index_float");
+}
+
+// native cache_is_value_index_null(row_idx, column_idx, &bool:destination);
+AMX_DECLARE_NATIVE(Native::cache_is_value_index_null)
+{
+	return GetCacheIsNull(amx, params, false, "cache_is_value_index_null");
+}
+
+// native cache_get_value_name(row_idx, const column_name[], destination[], max_len = sizeof(destination));
+AMX_DECLARE_NATIVE(Native::cache_get_value_name)
+{
+	return GetCacheString(amx, params, true, "cache_get_value_name");
+}
+
+// native cache_get_value_name_int(row_idx, const column_name[], &destination);
+AMX_DECLARE_NATIVE(Native::cache_get_value_name_int)
+{
+	return GetCacheInt(amx, params, true, "cache_get_value_name_int");
+}
+
+// native cache_get_value_name_float(row_idx, const column_name[], &Float:destination);
+AMX_DECLARE_NATIVE(Native::cache_get_value_name_float)
+{
+	return GetCacheFloat(amx, params, true, "cache_get_value_name_float");
+}
+
+// native cache_is_value_name_null(row_idx, const column_name[], &bool:destination);
+AMX_DECLARE_NATIVE(Native::cache_is_value_name_null)
+{
+	return GetCacheIsNull(amx, params, true, "cache_is_value_name_null");
+}
+
+// native E_MYSQL_FIELD_TYPE:cache_get_field_type(field_index);
+AMX_DECLARE_NATIVE(Native::cache_get_field_type)
+{
+	const CMySQLResult *result = GetActiveResultFor("cache_get_field_type");
+	if (result == NULL)
+		return -1;
+
+	enum_field_types type;
+	if (!result->GetFieldType(static_cast<unsigned int>(params[1]), type))
+	{
+		CLog::Get()->LogFunction(LOG_WARNING, "cache_get_field_type", "invalid field index ('%d')", params[1]);
+		return -1;
+	}
+	return static_cast<cell>(type);
+}
+
+// native cache_unset_active();
+AMX_DECLARE_NATIVE(Native::cache_unset_active)
+{
+	CLog::Get()->LogFunction(LOG_DEBUG, "cache_unset_active", "");
+	CMySQLHandle::UnsetActiveHandle();
+	return 1;
+}
+
+// native bool:cache_is_any_active();
+AMX_DECLARE_NATIVE(Native::cache_is_any_active)
+{
+	CMySQLHandle *handle = CMySQLHandle::GetActiveHandle();
+	return (handle != NULL && handle->GetActiveResult() != NULL) ? 1 : 0;
 }
 
 //native mysql_connect(const host[], const user[], const database[], const password[], port = 3306, bool:autoreconnect = true, pool_size = 2);

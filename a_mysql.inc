@@ -60,6 +60,44 @@ enum E_EXECTIME_UNIT
 	UNIT_MICROSECONDS
 };
 
+// Column types returned by cache_get_field_type (same values as the
+// MySQL/MariaDB C API). MYSQL_TYPE_INVALID means no active cache or a bad index.
+enum E_MYSQL_FIELD_TYPE
+{
+	MYSQL_TYPE_INVALID = -1,
+	MYSQL_TYPE_DECIMAL = 0,
+	MYSQL_TYPE_TINY,
+	MYSQL_TYPE_SHORT,
+	MYSQL_TYPE_LONG,
+	MYSQL_TYPE_FLOAT,
+	MYSQL_TYPE_DOUBLE,
+	MYSQL_TYPE_NULL,
+	MYSQL_TYPE_TIMESTAMP,
+	MYSQL_TYPE_LONGLONG,
+	MYSQL_TYPE_INT24,
+	MYSQL_TYPE_DATE,
+	MYSQL_TYPE_TIME,
+	MYSQL_TYPE_DATETIME,
+	MYSQL_TYPE_YEAR,
+	MYSQL_TYPE_NEWDATE,
+	MYSQL_TYPE_VARCHAR,
+	MYSQL_TYPE_BIT,
+	MYSQL_TYPE_TIMESTAMP2,
+	MYSQL_TYPE_DATETIME2,
+	MYSQL_TYPE_TIME2,
+	MYSQL_TYPE_JSON = 245,
+	MYSQL_TYPE_NEWDECIMAL = 246,
+	MYSQL_TYPE_ENUM = 247,
+	MYSQL_TYPE_SET = 248,
+	MYSQL_TYPE_TINY_BLOB = 249,
+	MYSQL_TYPE_MEDIUM_BLOB = 250,
+	MYSQL_TYPE_LONG_BLOB = 251,
+	MYSQL_TYPE_BLOB = 252,
+	MYSQL_TYPE_VAR_STRING = 253,
+	MYSQL_TYPE_STRING = 254,
+	MYSQL_TYPE_GEOMETRY = 255
+};
+
 
 #define mysql_real_escape_string 					mysql_escape_string
 #define cache_num_fields 							cache_get_field_count
@@ -97,6 +135,7 @@ native orm_addvar_string(ORM:id, var[], var_maxlen, const varname[]);
 
 native orm_delvar(ORM:id, const varname[]);
 native orm_setkey(ORM:id, const varname[]);
+native orm_clear_vars(ORM:id);
 
 
 // MySQL functions
@@ -174,6 +213,49 @@ native cache_warning_count(connectionHandle = 1);
 
 native cache_get_query_exec_time(E_EXECTIME_UNIT:unit = UNIT_MICROSECONDS);
 native cache_get_query_string(destination[], max_len = sizeof(destination));
+
+// R41-style getters: return 1 on success and 0 on failure (no active cache,
+// invalid row/column, unknown column name or, for int/float, a value that is
+// not a number, including NULL). The value is written to `destination`.
+native cache_get_value_index(row_idx, column_idx, destination[], max_len = sizeof(destination));
+native cache_get_value_index_int(row_idx, column_idx, &destination);
+native cache_get_value_index_float(row_idx, column_idx, &Float:destination);
+native cache_get_value_index_bool(row_idx, column_idx, &bool:destination) = cache_get_value_index_int;
+native cache_is_value_index_null(row_idx, column_idx, &bool:destination);
+
+native cache_get_value_name(row_idx, const column_name[], destination[], max_len = sizeof(destination));
+native cache_get_value_name_int(row_idx, const column_name[], &destination);
+native cache_get_value_name_float(row_idx, const column_name[], &Float:destination);
+native cache_get_value_name_bool(row_idx, const column_name[], &bool:destination) = cache_get_value_name_int;
+native cache_is_value_name_null(row_idx, const column_name[], &bool:destination);
+
+native E_MYSQL_FIELD_TYPE:cache_get_field_type(field_index);
+native cache_unset_active();
+native bool:cache_is_any_active();
+
+// cache_get_value*(row, "column" or column_idx, dest) pick the name or index
+// version automatically, as in R41.
+#define cache_get_value(%1) (_:MSCGV0:MSCGV1:MSCGV2:cache_get_ovrld_value(%1))
+#define MSCGV0:MSCGV1:MSCGV2:cache_get_ovrld_value(%1,"%2",%3) cache_get_value_name(%1,#%2,%3)
+#define MSCGV1:MSCGV2:cache_get_ovrld_value(%1,%8string%9:%2,%3) cache_get_value_name(%1,%2,%3)
+#define MSCGV2:cache_get_ovrld_value(%1,%2,%3) cache_get_value_index(%1,%2,%3)
+
+#define cache_get_value_int(%1) (_:MSCGVI0:MSCGVI1:MSCGVI2:cache_get_value_int_ovrld(%1))
+#define MSCGVI0:MSCGVI1:MSCGVI2:cache_get_value_int_ovrld(%1,"%2",%3) cache_get_value_name_int(%1,#%2,%3)
+#define MSCGVI1:MSCGVI2:cache_get_value_int_ovrld(%1,%8string%9:%2,%3) cache_get_value_name_int(%1,%2,%3)
+#define MSCGVI2:cache_get_value_int_ovrld(%1,%2,%3) cache_get_value_index_int(%1,%2,%3)
+
+#define cache_get_value_float(%1) (_:MSCGVF0:MSCGVF1:MSCGVF2:cache_get_value_float_ovrld(%1))
+#define MSCGVF0:MSCGVF1:MSCGVF2:cache_get_value_float_ovrld(%1,"%2",%3) cache_get_value_name_float(%1,#%2,%3)
+#define MSCGVF1:MSCGVF2:cache_get_value_float_ovrld(%1,%8string%9:%2,%3) cache_get_value_name_float(%1,%2,%3)
+#define MSCGVF2:cache_get_value_float_ovrld(%1,%2,%3) cache_get_value_index_float(%1,%2,%3)
+
+#define cache_get_value_bool(%1) cache_get_value_int(%1)
+
+#define cache_is_value_null(%1) (_:MSCIVN0:MSCIVN1:MSCIVN2:cache_is_value_null_ovrld(%1))
+#define MSCIVN0:MSCIVN1:MSCIVN2:cache_is_value_null_ovrld(%1,"%2",%3) cache_is_value_name_null(%1,#%2,%3)
+#define MSCIVN1:MSCIVN2:cache_is_value_null_ovrld(%1,%8string%9:%2,%3) cache_is_value_name_null(%1,%2,%3)
+#define MSCIVN2:cache_is_value_null_ovrld(%1,%2,%3) cache_is_value_index_null(%1,%2,%3)
 
 
 // Forward declarations

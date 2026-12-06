@@ -79,6 +79,7 @@ extern "C" const AMX_NATIVE_INFO native_list[] =
 	AMX_DEFINE_NATIVE(orm_addvar_string)
 	AMX_DEFINE_NATIVE(orm_delvar)
 	AMX_DEFINE_NATIVE(orm_setkey)
+	AMX_DEFINE_NATIVE(orm_clear_vars)
 
 
 	AMX_DEFINE_NATIVE(mysql_log)
@@ -143,6 +144,18 @@ extern "C" const AMX_NATIVE_INFO native_list[] =
 
 	AMX_DEFINE_NATIVE(cache_get_query_exec_time)
 	AMX_DEFINE_NATIVE(cache_get_query_string)
+
+	AMX_DEFINE_NATIVE(cache_get_value_index)
+	AMX_DEFINE_NATIVE(cache_get_value_index_int)
+	AMX_DEFINE_NATIVE(cache_get_value_index_float)
+	AMX_DEFINE_NATIVE(cache_is_value_index_null)
+	AMX_DEFINE_NATIVE(cache_get_value_name)
+	AMX_DEFINE_NATIVE(cache_get_value_name_int)
+	AMX_DEFINE_NATIVE(cache_get_value_name_float)
+	AMX_DEFINE_NATIVE(cache_is_value_name_null)
+	AMX_DEFINE_NATIVE(cache_get_field_type)
+	AMX_DEFINE_NATIVE(cache_unset_active)
+	AMX_DEFINE_NATIVE(cache_is_any_active)
 	{NULL, NULL}
 };
 
