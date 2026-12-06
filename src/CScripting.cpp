@@ -143,6 +143,14 @@ static bool LoadConnectionFile(const string& path, string& host, string& user, s
 		else if (key == "ssl_ca_file") tls.CAFile = value;
 		else if (key == "ssl_ca_path") tls.CAPath = value;
 		else if (key == "ssl_cipher") tls.Cipher = value;
+		else if (key == "multi_statements")
+		{
+			if (!ParseBoolean(value, tls.MultiStatements))
+			{
+				error = "invalid value for " + key;
+				return false;
+			}
+		}
 	}
 
 	if (host.empty() || user.empty() || database.empty())
@@ -209,12 +217,17 @@ AMX_DECLARE_NATIVE(Native::orm_apply_cache)
 {
 	const unsigned int orm_id = params[1];
 	const unsigned int row_idx = params[2];
-	CLog::Get()->LogFunction(LOG_DEBUG, "orm_apply_cache", "orm_id: %d, row: %d", orm_id, row_idx);
+	// result_idx was added later: scripts built with the old include pass two arguments.
+	const cell result_idx = params[0] / sizeof(cell) >= 3 ? params[3] : 0;
+	CLog::Get()->LogFunction(LOG_DEBUG, "orm_apply_cache", "orm_id: %d, row: %d, result: %d", orm_id, row_idx, result_idx);
 
 	if(!COrm::IsValid(orm_id))
 		return ERROR_INVALID_ORM_ID("orm_apply_cache", orm_id);
 
-	return COrm::GetOrm(orm_id)->ApplyActiveResult(row_idx) ? 1 : 0;
+	if (result_idx < 0)
+		return CLog::Get()->LogFunction(LOG_ERROR, "orm_apply_cache", "invalid result index ('%d')", result_idx);
+
+	return COrm::GetOrm(orm_id)->ApplyActiveResult(row_idx, static_cast<size_t>(result_idx)) ? 1 : 0;
 }
 
 //native orm_select(ORM:id, callback[], format[], {Float, _}:...);
@@ -232,8 +245,8 @@ AMX_DECLARE_NATIVE(Native::orm_select)
 	if(!COrm::IsValid(orm_id))
 		return ERROR_INVALID_ORM_ID("orm_select", orm_id);
 
-	if(cb_format != NULL && strlen(cb_format) != static_cast<size_t>((params[0] / 4) - ConstParamCount))
-		return CLog::Get()->LogFunction(LOG_ERROR, "orm_select", "callback parameter count does not match format specifier length");
+	if (!CCallback::Get()->CheckCallbackFormat("orm_select", cb_format, amx, params, ConstParamCount))
+		return 0;
 
 
 	COrm *OrmObject = COrm::GetOrm(orm_id);
@@ -327,8 +340,8 @@ AMX_DECLARE_NATIVE(Native::orm_insert)
 	if(!COrm::IsValid(orm_id))
 		return ERROR_INVALID_ORM_ID("orm_insert", orm_id);
 
-	if(cb_format != NULL && strlen(cb_format) != static_cast<size_t>((params[0] / 4) - ConstParamCount))
-		return CLog::Get()->LogFunction(LOG_ERROR, "orm_insert", "callback parameter count does not match format specifier length");
+	if (!CCallback::Get()->CheckCallbackFormat("orm_insert", cb_format, amx, params, ConstParamCount))
+		return 0;
 
 
 	COrm *OrmObject = COrm::GetOrm(orm_id);
@@ -427,8 +440,8 @@ AMX_DECLARE_NATIVE(Native::orm_save)
 	if(!COrm::IsValid(orm_id))
 		return ERROR_INVALID_ORM_ID("orm_save", orm_id);
 
-	if(cb_format != NULL && strlen(cb_format) != static_cast<size_t>((params[0] / 4) - ConstParamCount))
-		return CLog::Get()->LogFunction(LOG_ERROR, "orm_save", "callback parameter count does not match format specifier length");
+	if (!CCallback::Get()->CheckCallbackFormat("orm_save", cb_format, amx, params, ConstParamCount))
+		return 0;
 
 
 	COrm *OrmObject = COrm::GetOrm(orm_id);
@@ -543,6 +556,19 @@ AMX_DECLARE_NATIVE(Native::orm_delvar)
 	return COrm::GetOrm(orm_id)->RemoveVariable(var_name) ? 1 : 0;
 }
 
+// native orm_clear_vars(ORM:id);
+AMX_DECLARE_NATIVE(Native::orm_clear_vars)
+{
+	const unsigned int orm_id = params[1];
+	CLog::Get()->LogFunction(LOG_DEBUG, "orm_clear_vars", "orm_id: %d", orm_id);
+
+	if (!COrm::IsValid(orm_id))
+		return ERROR_INVALID_ORM_ID("orm_clear_vars", orm_id);
+
+	COrm::GetOrm(orm_id)->ClearVariableValues();
+	return 1;
+}
+
 //native orm_setkey(ORM:id, varname[]);
 AMX_DECLARE_NATIVE(Native::orm_setkey)
 {
@@ -572,7 +598,7 @@ AMX_DECLARE_NATIVE(Native::cache_affected_rows)
 		return CLog::Get()->LogFunction(LOG_WARNING, "cache_affected_rows", "no active cache");
 	
 
-	return static_cast<cell>(CMySQLHandle::GetActiveHandle()->GetActiveResult()->AffectedRows());
+	return static_cast<cell>(CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->AffectedRows());
 }
 
 //native cache_warning_count(connectionHandle = 1);
@@ -585,7 +611,7 @@ AMX_DECLARE_NATIVE(Native::cache_warning_count)
 		return CLog::Get()->LogFunction(LOG_WARNING, "cache_warning_count", "no active cache");
 	
 
-	return static_cast<cell>(CMySQLHandle::GetActiveHandle()->GetActiveResult()->WarningCount());
+	return static_cast<cell>(CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->WarningCount());
 }
 
 //native cache_insert_id(connectionHandle = 1);
@@ -598,7 +624,7 @@ AMX_DECLARE_NATIVE(Native::cache_insert_id)
 		return CLog::Get()->LogFunction(LOG_WARNING, "cache_insert_id", "no active cache");
 	
 
-	return static_cast<cell>(CMySQLHandle::GetActiveHandle()->GetActiveResult()->InsertID());
+	return static_cast<cell>(CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->InsertID());
 }
 
 
@@ -668,7 +694,7 @@ AMX_DECLARE_NATIVE(Native::cache_get_row_count)
 		return CLog::Get()->LogFunction(LOG_WARNING, "cache_get_row_count", "no active cache");
 
 
-	return static_cast<cell>(CMySQLHandle::GetActiveHandle()->GetActiveResult()->GetRowCount());
+	return static_cast<cell>(CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetRowCount());
 }
 
 // native cache_get_field_count(connectionHandle = 1);
@@ -681,7 +707,7 @@ AMX_DECLARE_NATIVE(Native::cache_get_field_count)
 		return CLog::Get()->LogFunction(LOG_WARNING, "cache_get_field_count", "no active cache");
 
 
-	return static_cast<cell>(CMySQLHandle::GetActiveHandle()->GetActiveResult()->GetFieldCount());
+	return static_cast<cell>(CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetFieldCount());
 }
 
 // native cache_get_data(&num_rows, &num_fields, connectionHandle = 1);
@@ -694,7 +720,7 @@ AMX_DECLARE_NATIVE(Native::cache_get_data)
 		return CLog::Get()->LogFunction(LOG_WARNING, "cache_get_data", "no active cache");
 
 
-	const CMySQLResult *Result = CMySQLHandle::GetActiveHandle()->GetActiveResult();
+	const CMySQLResult *Result = CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected();
 
 	cell *amx_address;
 	amx_GetAddr(amx, params[1], &amx_address);
@@ -717,7 +743,7 @@ AMX_DECLARE_NATIVE(Native::cache_get_field_name)
 		return CLog::Get()->LogFunction(LOG_WARNING, "cache_get_field_name", "no active cache");
 
 	
-	const char *field_name = CMySQLHandle::GetActiveHandle()->GetActiveResult()->GetFieldName(field_idx);
+	const char *field_name = CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetFieldName(field_idx);
 	amx_SetCString(amx, params[2], field_name == NULL ? "NULL" : field_name, params[4]);
 	return 1;
 }
@@ -736,7 +762,7 @@ AMX_DECLARE_NATIVE(Native::cache_get_row)
 		return CLog::Get()->LogFunction(LOG_WARNING, "cache_get_row", "no active cache");
 
 	
-	const char *row_data = CMySQLHandle::GetActiveHandle()->GetActiveResult()->GetRowData(row_idx, field_idx);
+	const char *row_data = CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetRowData(row_idx, field_idx);
 	amx_SetCString(amx, params[3], row_data == NULL ? "NULL" : row_data, max_len);
 	return 1;
 }
@@ -755,7 +781,7 @@ AMX_DECLARE_NATIVE(Native::cache_get_row_int)
 
 	
 	int return_val = 0;
-	if (ConvertStrToInt(CMySQLHandle::GetActiveHandle()->GetActiveResult()->GetRowData(row_idx, field_idx), return_val) == false)
+	if (ConvertStrToInt(CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetRowData(row_idx, field_idx), return_val) == false)
 	{
 		CLog::Get()->LogFunction(LOG_ERROR, "cache_get_row_int", "invalid datatype");
 		return_val = 0;
@@ -778,7 +804,7 @@ AMX_DECLARE_NATIVE(Native::cache_get_row_float)
 
 	
 	float return_val = 0.0f;
-	if (ConvertStrToFloat(CMySQLHandle::GetActiveHandle()->GetActiveResult()->GetRowData(row_idx, field_idx), return_val) == false)
+	if (ConvertStrToFloat(CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetRowData(row_idx, field_idx), return_val) == false)
 	{
 		CLog::Get()->LogFunction(LOG_ERROR, "cache_get_row_float", "invalid datatype");
 		return_val = 0.0f;
@@ -802,7 +828,7 @@ AMX_DECLARE_NATIVE(Native::cache_get_field_content)
 		return CLog::Get()->LogFunction(LOG_WARNING, "cache_get_field_content", "no active cache");
 
 
-	const char *field_data = CMySQLHandle::GetActiveHandle()->GetActiveResult()->GetRowDataByName(row_idx, field_name);
+	const char *field_data = CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetRowDataByName(row_idx, field_name);
 	amx_SetCString(amx, params[3], field_data == NULL ? "NULL" : field_data, max_len);
 	return 1;
 }
@@ -821,7 +847,7 @@ AMX_DECLARE_NATIVE(Native::cache_get_field_content_int)
 
 
 	int return_val = 0;
-	if (ConvertStrToInt(CMySQLHandle::GetActiveHandle()->GetActiveResult()->GetRowDataByName(row_idx, field_name), return_val) == false)
+	if (ConvertStrToInt(CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetRowDataByName(row_idx, field_name), return_val) == false)
 	{
 		CLog::Get()->LogFunction(LOG_ERROR, "cache_get_field_content_int", "invalid datatype");
 		return_val = 0;
@@ -844,7 +870,7 @@ AMX_DECLARE_NATIVE(Native::cache_get_field_content_float)
 
 
 	float return_val = 0.0f;
-	if (ConvertStrToFloat(CMySQLHandle::GetActiveHandle()->GetActiveResult()->GetRowDataByName(row_idx, field_name), return_val) == false)
+	if (ConvertStrToFloat(CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetRowDataByName(row_idx, field_name), return_val) == false)
 	{
 		CLog::Get()->LogFunction(LOG_ERROR, "cache_get_field_content_float", "invalid datatype");
 		return_val = 0.0f;
@@ -866,7 +892,7 @@ AMX_DECLARE_NATIVE(Native::cache_get_query_exec_time)
 		return CLog::Get()->LogFunction(LOG_ERROR, "cache_get_query_exec_time", "invalid unit");
 
 
-	return static_cast<cell>(CMySQLHandle::GetActiveHandle()->GetActiveResult()->GetQueryExecutionTime(time_unit));
+	return static_cast<cell>(CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetQueryExecutionTime(time_unit));
 }
 
 // native cache_get_query_string(destination[], max_len = sizeof(destination));
@@ -879,8 +905,228 @@ AMX_DECLARE_NATIVE(Native::cache_get_query_string)
 		return CLog::Get()->LogFunction(LOG_WARNING, "cache_get_query_string", "no active cache");
 
 
-	amx_SetCString(amx, params[1], CMySQLHandle::GetActiveHandle()->GetActiveResult()->GetQueryString().c_str(), max_len);
+	amx_SetCString(amx, params[1], CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetQueryString().c_str(), max_len);
 	return 1;
+}
+
+// ---------------------------------------------------------------------------
+// R41-style cache getters. They return 1 on success and 0 on failure (no
+// active cache, invalid row/field, unknown column or a value that is not a
+// number), so a real 0 can be told apart from an error. SQL NULL is reported
+// by cache_is_value_*_null; the string getters write "NULL" for it, and the
+// int/float getters fail and leave the destination untouched.
+// ---------------------------------------------------------------------------
+
+static const CMySQLResult *GetActiveResultFor(const char *native)
+{
+	CMySQLHandle *handle = CMySQLHandle::GetActiveHandle();
+	if (handle == NULL || handle->GetActiveResult() == NULL)
+	{
+		CLog::Get()->LogFunction(LOG_WARNING, native, "no active cache");
+		return NULL;
+	}
+	return handle->GetActiveResult()->Selected();
+}
+
+// Reads the value at params[1] (row) and params[2] (field index, or column
+// name when by_name is set).
+static bool GetCacheValue(AMX *amx, cell *params, bool by_name, const char *native, const char *&data)
+{
+	const CMySQLResult *result = GetActiveResultFor(native);
+	if (result == NULL)
+		return false;
+
+	const unsigned int row_idx = static_cast<unsigned int>(params[1]);
+	if (by_name)
+	{
+		const char *field_name = NULL;
+		amx_StrParam(amx, params[2], field_name);
+		if (!result->GetValueByName(row_idx, field_name, data))
+		{
+			CLog::Get()->LogFunction(LOG_WARNING, native, "invalid row ('%d') or field name (\"%s\") (Query: \"%s\")",
+				params[1], field_name != NULL ? field_name : "", result->GetQueryString().c_str());
+			return false;
+		}
+	}
+	else if (!result->GetValue(row_idx, static_cast<unsigned int>(params[2]), data))
+	{
+		CLog::Get()->LogFunction(LOG_WARNING, native, "invalid row ('%d') or field index ('%d') (Query: \"%s\")",
+			params[1], params[2], result->GetQueryString().c_str());
+		return false;
+	}
+
+	if (CLog::Get()->IsLogLevel(LOG_DEBUG))
+	{
+		string shown(data != NULL ? data : "NULL");
+		if (MySQLOptions.Log_TruncateData && shown.length() > 1024)
+			shown.resize(1024);
+		CLog::Get()->LogFunction(LOG_DEBUG, native, "row: %d, data: \"%s\"", params[1], shown.c_str());
+	}
+	return true;
+}
+
+static cell GetCacheString(AMX *amx, cell *params, bool by_name, const char *native)
+{
+	const char *data = NULL;
+	if (!GetCacheValue(amx, params, by_name, native, data))
+		return 0;
+	amx_SetCString(amx, params[3], data != NULL ? data : "NULL", params[4]);
+	return 1;
+}
+
+static cell GetCacheInt(AMX *amx, cell *params, bool by_name, const char *native)
+{
+	const char *data = NULL;
+	if (!GetCacheValue(amx, params, by_name, native, data))
+		return 0;
+	int value = 0;
+	if (!ConvertStrToInt(data, value))
+	{
+		CLog::Get()->LogFunction(LOG_WARNING, native, "value \"%s\" is not an integer", data != NULL ? data : "NULL");
+		return 0;
+	}
+	cell *dest = NULL;
+	if (amx_GetAddr(amx, params[3], &dest) != AMX_ERR_NONE || dest == NULL)
+		return 0;
+	*dest = static_cast<cell>(value);
+	return 1;
+}
+
+static cell GetCacheFloat(AMX *amx, cell *params, bool by_name, const char *native)
+{
+	const char *data = NULL;
+	if (!GetCacheValue(amx, params, by_name, native, data))
+		return 0;
+	float value = 0.0f;
+	if (!ConvertStrToFloat(data, value))
+	{
+		CLog::Get()->LogFunction(LOG_WARNING, native, "value \"%s\" is not a number", data != NULL ? data : "NULL");
+		return 0;
+	}
+	cell *dest = NULL;
+	if (amx_GetAddr(amx, params[3], &dest) != AMX_ERR_NONE || dest == NULL)
+		return 0;
+	*dest = amx_ftoc(value);
+	return 1;
+}
+
+static cell GetCacheIsNull(AMX *amx, cell *params, bool by_name, const char *native)
+{
+	const char *data = NULL;
+	if (!GetCacheValue(amx, params, by_name, native, data))
+		return 0;
+	cell *dest = NULL;
+	if (amx_GetAddr(amx, params[3], &dest) != AMX_ERR_NONE || dest == NULL)
+		return 0;
+	*dest = data == NULL ? 1 : 0;
+	return 1;
+}
+
+// native cache_get_value_index(row_idx, column_idx, destination[], max_len = sizeof(destination));
+AMX_DECLARE_NATIVE(Native::cache_get_value_index)
+{
+	return GetCacheString(amx, params, false, "cache_get_value_index");
+}
+
+// native cache_get_value_index_int(row_idx, column_idx, &destination);
+AMX_DECLARE_NATIVE(Native::cache_get_value_index_int)
+{
+	return GetCacheInt(amx, params, false, "cache_get_value_index_int");
+}
+
+// native cache_get_value_index_float(row_idx, column_idx, &Float:destination);
+AMX_DECLARE_NATIVE(Native::cache_get_value_index_float)
+{
+	return GetCacheFloat(amx, params, false, "cache_get_value_index_float");
+}
+
+// native cache_is_value_index_null(row_idx, column_idx, &bool:destination);
+AMX_DECLARE_NATIVE(Native::cache_is_value_index_null)
+{
+	return GetCacheIsNull(amx, params, false, "cache_is_value_index_null");
+}
+
+// native cache_get_value_name(row_idx, const column_name[], destination[], max_len = sizeof(destination));
+AMX_DECLARE_NATIVE(Native::cache_get_value_name)
+{
+	return GetCacheString(amx, params, true, "cache_get_value_name");
+}
+
+// native cache_get_value_name_int(row_idx, const column_name[], &destination);
+AMX_DECLARE_NATIVE(Native::cache_get_value_name_int)
+{
+	return GetCacheInt(amx, params, true, "cache_get_value_name_int");
+}
+
+// native cache_get_value_name_float(row_idx, const column_name[], &Float:destination);
+AMX_DECLARE_NATIVE(Native::cache_get_value_name_float)
+{
+	return GetCacheFloat(amx, params, true, "cache_get_value_name_float");
+}
+
+// native cache_is_value_name_null(row_idx, const column_name[], &bool:destination);
+AMX_DECLARE_NATIVE(Native::cache_is_value_name_null)
+{
+	return GetCacheIsNull(amx, params, true, "cache_is_value_name_null");
+}
+
+// native E_MYSQL_FIELD_TYPE:cache_get_field_type(field_index);
+AMX_DECLARE_NATIVE(Native::cache_get_field_type)
+{
+	const CMySQLResult *result = GetActiveResultFor("cache_get_field_type");
+	if (result == NULL)
+		return -1;
+
+	enum_field_types type;
+	if (!result->GetFieldType(static_cast<unsigned int>(params[1]), type))
+	{
+		CLog::Get()->LogFunction(LOG_WARNING, "cache_get_field_type", "invalid field index ('%d')", params[1]);
+		return -1;
+	}
+	return static_cast<cell>(type);
+}
+
+// native cache_get_result_count(&destination);
+AMX_DECLARE_NATIVE(Native::cache_get_result_count)
+{
+	CMySQLHandle *handle = CMySQLHandle::GetActiveHandle();
+	if (handle == NULL || handle->GetActiveResult() == NULL)
+		return CLog::Get()->LogFunction(LOG_WARNING, "cache_get_result_count", "no active cache");
+
+	cell *dest = NULL;
+	if (amx_GetAddr(amx, params[1], &dest) != AMX_ERR_NONE || dest == NULL)
+		return 0;
+	*dest = static_cast<cell>(handle->GetActiveResult()->GetResultCount());
+	return 1;
+}
+
+// native cache_set_result(result_index);
+AMX_DECLARE_NATIVE(Native::cache_set_result)
+{
+	CLog::Get()->LogFunction(LOG_DEBUG, "cache_set_result", "result_index: %d", params[1]);
+	CMySQLHandle *handle = CMySQLHandle::GetActiveHandle();
+	if (handle == NULL || handle->GetActiveResult() == NULL)
+		return CLog::Get()->LogFunction(LOG_WARNING, "cache_set_result", "no active cache");
+
+	if (params[1] < 0 || !handle->GetActiveResult()->SelectResult(static_cast<size_t>(params[1])))
+		return CLog::Get()->LogFunction(LOG_WARNING, "cache_set_result", "invalid result index ('%d'), the cache has %d result(s)",
+			params[1], static_cast<int>(handle->GetActiveResult()->GetResultCount()));
+	return 1;
+}
+
+// native cache_unset_active();
+AMX_DECLARE_NATIVE(Native::cache_unset_active)
+{
+	CLog::Get()->LogFunction(LOG_DEBUG, "cache_unset_active", "");
+	CMySQLHandle::UnsetActiveHandle();
+	return 1;
+}
+
+// native bool:cache_is_any_active();
+AMX_DECLARE_NATIVE(Native::cache_is_any_active)
+{
+	CMySQLHandle *handle = CMySQLHandle::GetActiveHandle();
+	return (handle != NULL && handle->GetActiveResult() != NULL) ? 1 : 0;
 }
 
 //native mysql_connect(const host[], const user[], const database[], const password[], port = 3306, bool:autoreconnect = true, pool_size = 2);
@@ -907,7 +1153,9 @@ AMX_DECLARE_NATIVE(Native::mysql_connect)
 		return CLog::Get()->LogFunction(LOG_ERROR, "mysql_connect", "empty connection data specified");
 	
 
-	CMySQLHandle *Handle = CMySQLHandle::Create(host, user, pass != NULL ? pass : "", db, port, pool_size, auto_reconnect);
+	CMySQLTLSOptions options;
+	options.MultiStatements = MySQLOptions.MultiStatements;
+	CMySQLHandle *Handle = CMySQLHandle::Create(host, user, pass != NULL ? pass : "", db, port, pool_size, auto_reconnect, options);
 	if (Handle == NULL) return 0;
 	Handle->ExecuteOnConnections([](CMySQLConnection *connection) { connection->Connect(); });
 
@@ -939,6 +1187,7 @@ AMX_DECLARE_NATIVE(Native::mysql_connect_ssl)
 	tls.CAFile = caFile != NULL ? caFile : "";
 	tls.CAPath = caPath != NULL ? caPath : "";
 	tls.Cipher = cipher != NULL ? cipher : "";
+	tls.MultiStatements = MySQLOptions.MultiStatements;
 
 	const size_t port = params[10];
 	const bool autoReconnect = params[11] != 0;
@@ -963,6 +1212,7 @@ AMX_DECLARE_NATIVE(Native::mysql_connect_file)
 	size_t poolSize = 2;
 	bool autoReconnect = true;
 	CMySQLTLSOptions tls;
+	tls.MultiStatements = MySQLOptions.MultiStatements;
 	if (!LoadConnectionFile(name, host, user, database, password, port, autoReconnect, poolSize, tls, error))
 		return CLog::Get()->LogFunction(LOG_ERROR, "mysql_connect_file", "%s (%s)", error.c_str(), name.c_str());
 
@@ -1024,6 +1274,9 @@ AMX_DECLARE_NATIVE(Native::mysql_option)
 		case LOG_TRUNCATE_DATA:
 			MySQLOptions.Log_TruncateData = (option_value != 0);
 			break;
+		case MULTI_STATEMENTS:
+			MySQLOptions.MultiStatements = (option_value != 0);
+			break;
 		default:
 			return CLog::Get()->LogFunction(LOG_ERROR, "mysql_option", "invalid option");
 	}
@@ -1083,8 +1336,8 @@ AMX_DECLARE_NATIVE(Native::mysql_pquery)
 	if (!CMySQLHandle::IsValid(connection_id))
 		return ERROR_INVALID_CONNECTION_HANDLE("mysql_pquery", connection_id);
 
-	if (cb_format != NULL && strlen(cb_format) != static_cast<size_t>((params[0] / 4) - ConstParamCount))
-		return CLog::Get()->LogFunction(LOG_ERROR, "mysql_pquery", "callback parameter count does not match format specifier length (Query: \"%s\")", query_str ? query_str : "");
+	if (!CCallback::Get()->CheckCallbackFormat("mysql_pquery", cb_format, amx, params, ConstParamCount))
+		return 0;
 
 
 	CMySQLHandle *Handle = CMySQLHandle::GetHandle(connection_id);
@@ -1128,8 +1381,8 @@ AMX_DECLARE_NATIVE(Native::mysql_tquery)
 	if(!CMySQLHandle::IsValid(connection_id))
 		return ERROR_INVALID_CONNECTION_HANDLE("mysql_tquery", connection_id);
 
-	if (cb_format != NULL && strlen(cb_format) != static_cast<size_t>((params[0] / 4) - ConstParamCount))
-		return CLog::Get()->LogFunction(LOG_ERROR, "mysql_tquery", "callback parameter count does not match format specifier length (Query: \"%s\")", query_str ? query_str : "");
+	if (!CCallback::Get()->CheckCallbackFormat("mysql_tquery", cb_format, amx, params, ConstParamCount))
+		return 0;
 
 
 	CMySQLHandle *Handle = CMySQLHandle::GetHandle(connection_id);
@@ -1286,8 +1539,8 @@ AMX_DECLARE_NATIVE(Native::mysql_stmt_execute)
 	const char *callbackFormat = NULL;
 	amx_StrParam(amx, params[2], callbackName);
 	amx_StrParam(amx, params[3], callbackFormat);
-	if (callbackFormat != NULL && strlen(callbackFormat) != static_cast<size_t>((params[0] / 4) - ConstParamCount))
-		return CLog::Get()->LogFunction(LOG_ERROR, "mysql_stmt_execute", "callback parameter count does not match format specifier length");
+	if (!CCallback::Get()->CheckCallbackFormat("mysql_stmt_execute", callbackFormat, amx, params, ConstParamCount))
+		return 0;
 
 	std::unique_ptr<CMySQLQuery> query(new CMySQLQuery);
 	CCallback::Get()->BindOwner(query.get(), amx);
@@ -1367,8 +1620,8 @@ AMX_DECLARE_NATIVE(Native::mysql_transaction_commit)
 	const char *callbackFormat = NULL;
 	amx_StrParam(amx, params[2], callbackName);
 	amx_StrParam(amx, params[3], callbackFormat);
-	if (callbackFormat != NULL && strlen(callbackFormat) != static_cast<size_t>((params[0] / 4) - ConstParamCount))
-		return CLog::Get()->LogFunction(LOG_ERROR, "mysql_transaction_commit", "callback parameter count does not match format specifier length");
+	if (!CCallback::Get()->CheckCallbackFormat("mysql_transaction_commit", callbackFormat, amx, params, ConstParamCount))
+		return 0;
 
 	std::unique_ptr<CMySQLQuery> query(new CMySQLQuery);
 	CCallback::Get()->BindOwner(query.get(), amx);
@@ -1411,8 +1664,8 @@ AMX_DECLARE_NATIVE(Native::mysql_tquery_file)
 		return ERROR_INVALID_CONNECTION_HANDLE("mysql_tquery_file", connectionID);
 	if (fileName == NULL || string(fileName).find("..") != string::npos || string(fileName).find_first_of("/\\") != string::npos)
 		return CLog::Get()->LogFunction(LOG_ERROR, "mysql_tquery_file", "file must be inside scriptfiles");
-	if (callbackFormat != NULL && strlen(callbackFormat) != static_cast<size_t>((params[0] / 4) - ConstParamCount))
-		return CLog::Get()->LogFunction(LOG_ERROR, "mysql_tquery_file", "callback parameter count does not match format specifier length");
+	if (!CCallback::Get()->CheckCallbackFormat("mysql_tquery_file", callbackFormat, amx, params, ConstParamCount))
+		return 0;
 
 	vector<string> queries;
 	const string path = string("scriptfiles/") + fileName;

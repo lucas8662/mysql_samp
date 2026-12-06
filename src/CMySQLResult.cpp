@@ -75,6 +75,55 @@ const char *CMySQLResult::GetRowDataByName(unsigned int row, const char *field)
 	return NULL;
 }
 
+bool CMySQLResult::GetValue(unsigned int row, unsigned int fieldidx, const char *&data) const
+{
+	if (row >= m_Rows || fieldidx >= m_Fields || m_Data == NULL)
+		return false;
+	data = m_Data[row][fieldidx];
+	return true;
+}
+
+bool CMySQLResult::GetValueByName(unsigned int row, const char *field, const char *&data) const
+{
+	if (field == NULL)
+		return false;
+	for (unsigned int i = 0; i < m_Fields && i < m_FieldNames.size(); ++i)
+		if (m_FieldNames[i] == field)
+			return GetValue(row, i, data);
+	return false;
+}
+
+bool CMySQLResult::GetFieldType(unsigned int fieldidx, enum_field_types &type) const
+{
+	if (fieldidx >= m_FieldTypes.size())
+		return false;
+	type = m_FieldTypes[fieldidx];
+	return true;
+}
+
+bool CMySQLResult::SelectResult(size_t index)
+{
+	if (index >= GetResultCount())
+		return false;
+	m_Selected = index;
+	return true;
+}
+
+CMySQLResult *CMySQLResult::GetResult(size_t index)
+{
+	if (index >= GetResultCount())
+		return NULL;
+	return index == 0 ? this : m_Extra[index - 1];
+}
+
+void CMySQLResult::AppendResult(CMySQLResult *result)
+{
+	result->m_Query = m_Query;
+	result->m_ExecTime[UNIT_MILLISECONDS] = m_ExecTime[UNIT_MILLISECONDS];
+	result->m_ExecTime[UNIT_MICROSECONDS] = m_ExecTime[UNIT_MICROSECONDS];
+	m_Extra.push_back(result);
+}
+
 CMySQLResult::CMySQLResult() :
 	m_Fields(0),
 	m_Rows(0),
@@ -83,7 +132,9 @@ CMySQLResult::CMySQLResult() :
 
 	m_InsertID(0),
 	m_AffectedRows(0),
-	m_WarningCount(0)
+	m_WarningCount(0),
+	m_ExecTime{ 0, 0 },
+	m_Selected(0)
 {
 	CLog::Get()->LogFunction(LOG_DEBUG, "CMySQLResult::CMySQLResult()", "constructor called");
 }
@@ -92,6 +143,8 @@ CMySQLResult::~CMySQLResult()
 {
 	if(m_Data != NULL)
 		free(m_Data);
+	for (CMySQLResult *extra : m_Extra)
+		delete extra;
 
 	CLog::Get()->LogFunction(LOG_DEBUG, "CMySQLResult::~CMySQLResult()", "deconstructor called");
 }

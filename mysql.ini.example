@@ -6,6 +6,9 @@ database = banco
 port = 3306
 auto_reconnect = true
 pool_size = 2
+# Permite várias queries separadas por ';' em uma só chamada (padrão: false).
+# Aumenta o estrago de uma SQL injection; ative só se precisar.
+multi_statements = false
 
 # TLS é opcional. Ative ao conectar a um banco remoto que exige SSL.
 ssl_enable = false

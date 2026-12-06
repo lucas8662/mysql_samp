@@ -34,6 +34,7 @@ namespace Native
 	AMX_DECLARE_NATIVE(orm_addvar_string);
 	AMX_DECLARE_NATIVE(orm_delvar);
 	AMX_DECLARE_NATIVE(orm_setkey);
+	AMX_DECLARE_NATIVE(orm_clear_vars);
 
 
 	//MySQL natives
@@ -100,6 +101,20 @@ namespace Native
 
 	AMX_DECLARE_NATIVE(cache_get_query_exec_time);
 	AMX_DECLARE_NATIVE(cache_get_query_string);
+
+	AMX_DECLARE_NATIVE(cache_get_value_index);
+	AMX_DECLARE_NATIVE(cache_get_value_index_int);
+	AMX_DECLARE_NATIVE(cache_get_value_index_float);
+	AMX_DECLARE_NATIVE(cache_is_value_index_null);
+	AMX_DECLARE_NATIVE(cache_get_value_name);
+	AMX_DECLARE_NATIVE(cache_get_value_name_int);
+	AMX_DECLARE_NATIVE(cache_get_value_name_float);
+	AMX_DECLARE_NATIVE(cache_is_value_name_null);
+	AMX_DECLARE_NATIVE(cache_get_field_type);
+	AMX_DECLARE_NATIVE(cache_get_result_count);
+	AMX_DECLARE_NATIVE(cache_set_result);
+	AMX_DECLARE_NATIVE(cache_unset_active);
+	AMX_DECLARE_NATIVE(cache_is_any_active);
 };
 
 

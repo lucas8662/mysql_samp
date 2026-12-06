@@ -111,7 +111,7 @@ void COrm::Destroy()
 }
 
 
-bool COrm::ApplyActiveResult(unsigned int row) 
+bool COrm::ApplyActiveResult(unsigned int row, size_t result_idx) 
 {
 	if(m_ConnHandle == NULL)
 	{
@@ -125,6 +125,13 @@ bool COrm::ApplyActiveResult(unsigned int row)
 	if(result == NULL)
 	{
 		CLog::Get()->LogFunction(LOG_ERROR, "COrm::ApplyActiveResult", "no active result");
+		return false;
+	}
+
+	result = result->GetResult(result_idx);
+	if(result == NULL)
+	{
+		CLog::Get()->LogFunction(LOG_ERROR, "COrm::ApplyActiveResult", "invalid result index ('%d')", static_cast<int>(result_idx));
 		return false;
 	}
 

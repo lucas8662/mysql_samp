@@ -26,7 +26,8 @@ class COrm;
 class CMySQLQuery
 {
 private:
-	bool StoreResult(MYSQL *mysql_connection, MYSQL_RES *mysql_result);
+	static CMySQLResult *BuildResult(MYSQL *mysql_connection, MYSQL_RES *mysql_result);
+	void SetError(const char *log_funcname, int error_id, const char *error);
 	bool ExecutePrepared(MYSQL *mysql_connection);
 	bool ExecuteTransaction(MYSQL *mysql_connection);
 	bool StorePreparedResult(MYSQL_STMT *statement);
@@ -79,7 +80,7 @@ public:
 		s_Callback() : Owner(NULL) {}
 		AMX *Owner;
 		std::weak_ptr<void> Lifetime;
-		stack< std::variant<cell, string> > Params;
+		stack< std::variant<cell, string, std::vector<cell> > > Params;
 		string Name;
 	} Callback;
 

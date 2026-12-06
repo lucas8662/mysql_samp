@@ -17,6 +17,7 @@
 #include "CMySQLQuery.h"
 #include "COrm.h"
 #include "CCallback.h"
+#include "CScripting.h"
 
 extern void *pAMXFunctions;
 static cell FloatCell(float value)
@@ -137,6 +138,24 @@ int main()
     delete pending;
 
     AMX owner{};
+    {
+        // orm_clear_vars zeroes every bound variable, the key included.
+        cell clearKey = 5, clearFloat = FloatCell(2.5f);
+        vector<cell> clearText(8, 'y');
+        clearText[7] = 0;
+        id = COrm::Create("clear", handle);
+        orm = COrm::GetOrm(id);
+        assert(orm->AddVariable("id", &clearKey, DATATYPE_INT));
+        assert(orm->SetVariableAsKey("id"));
+        assert(orm->AddVariable("f", &clearFloat, DATATYPE_FLOAT));
+        assert(orm->AddVariable("t", clearText.data(), DATATYPE_STRING, clearText.size()));
+        cell params[] = { sizeof(cell), static_cast<cell>(id) };
+        assert(Native::orm_clear_vars(&owner, params) == 1);
+        assert(clearKey == 0 && clearFloat == FloatCell(0.0f) && clearText[0] == 0);
+        cell invalid[] = { sizeof(cell), 9999 };
+        assert(Native::orm_clear_vars(&owner, invalid) == 0);
+        orm->Destroy();
+    }
     id = COrm::Create("owned", handle, &owner);
     COrm::ClearByAmx(&owner);
     assert(!COrm::IsValid(id));

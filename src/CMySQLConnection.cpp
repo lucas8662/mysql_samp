@@ -146,7 +146,7 @@ bool CMySQLConnection::Connect()
 			}
 		}
 
-		if (!m_IsConnected && !mysql_real_connect(m_Connection, m_Host.c_str(), m_User.c_str(), m_Passw.c_str(), m_Database.c_str(), m_Port, NULL, CLIENT_MULTI_RESULTS | (m_TLS.Enabled ? CLIENT_SSL : 0)))
+		if (!m_IsConnected && !mysql_real_connect(m_Connection, m_Host.c_str(), m_User.c_str(), m_Passw.c_str(), m_Database.c_str(), m_Port, NULL, CLIENT_MULTI_RESULTS | (m_TLS.Enabled ? CLIENT_SSL : 0) | (m_TLS.MultiStatements ? CLIENT_MULTI_STATEMENTS : 0)))
 		{
 			CLog::Get()->LogFunction(LOG_ERROR, LogName("Connect").c_str(), "(error #%d) %s", mysql_errno(m_Connection), mysql_error(m_Connection));
 

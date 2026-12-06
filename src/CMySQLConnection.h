@@ -27,7 +27,7 @@ class CQueryQueue;
 
 struct CMySQLTLSOptions
 {
-	CMySQLTLSOptions() : Enabled(false) {}
+	CMySQLTLSOptions() : Enabled(false), MultiStatements(false) {}
 
 	bool Enabled;
 	string KeyFile;
@@ -35,6 +35,10 @@ struct CMySQLTLSOptions
 	string CAFile;
 	string CAPath;
 	string Cipher;
+
+	// Not TLS, but carried along the same path to every connection of a
+	// handle: lets one query string hold several ';'-separated statements.
+	bool MultiStatements;
 };
 
 class CMySQLConnection
@@ -74,7 +78,8 @@ public:
 	{
 		return (rhs.m_Port == m_Port && rhs.m_Host.compare(m_Host) == 0 && rhs.m_User.compare(m_User) == 0 && rhs.m_Database.compare(m_Database) == 0 && rhs.m_Passw.compare(m_Passw) == 0
 			&& rhs.m_TLS.Enabled == m_TLS.Enabled && rhs.m_TLS.KeyFile == m_TLS.KeyFile && rhs.m_TLS.CertFile == m_TLS.CertFile
-			&& rhs.m_TLS.CAFile == m_TLS.CAFile && rhs.m_TLS.CAPath == m_TLS.CAPath && rhs.m_TLS.Cipher == m_TLS.Cipher);
+			&& rhs.m_TLS.CAFile == m_TLS.CAFile && rhs.m_TLS.CAPath == m_TLS.CAPath && rhs.m_TLS.Cipher == m_TLS.Cipher
+			&& rhs.m_TLS.MultiStatements == m_TLS.MultiStatements);
 	}
 
 	friend struct TestAccess; //tests/TestAccess.h

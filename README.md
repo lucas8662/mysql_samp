@@ -100,8 +100,8 @@ negativos, fora da faixa ou inválidos são rejeitados nas conexões diretas e
 por arquivo.
 
 O arquivo aceita `host`, `user`, `password`, `database`, `port`,
-`auto_reconnect`, `pool_size`, `ssl_enable`, `ssl_key_file`, `ssl_cert_file`,
-`ssl_ca_file`, `ssl_ca_path` e `ssl_cipher`. Quando `ssl_enable = true`, as
+`auto_reconnect`, `pool_size`, `multi_statements`, `ssl_enable`, `ssl_key_file`,
+`ssl_cert_file`, `ssl_ca_file`, `ssl_ca_path` e `ssl_cipher`. Quando `ssl_enable = true`, as
 conexões principal, em thread e do pool usam TLS.
 
 Também há a versão direta para TLS, mantendo a ordem de argumentos R39-6:
@@ -130,6 +130,110 @@ usa as regras padrão de escape do MySQL; diretivas de cliente como `DELIMITER`
 não são suportadas. Na forma em thread, o callback é
 chamado apenas após a última query; qualquer falha chama `OnQueryError`. Na
 forma síncrona, `use_cache = true` salva somente o resultado da última query.
+
+### Leitura do cache no estilo R41
+
+As natives R39 (`cache_get_row`, `cache_get_field_content`...) continuam
+iguais. As natives abaixo têm o mesmo nome e assinatura do R41 e resolvem dois
+problemas das antigas: elas avisam quando falham e diferenciam `NULL` de um
+valor de verdade.
+
+```pawn
+new id, name[MAX_PLAYER_NAME], Float:money, bool:banned, bool:sem_email;
+
+if (!cache_get_value_name_int(0, "id", id))
+    return print("coluna id ausente ou valor inválido");
+
+cache_get_value_name(0, "name", name);
+cache_get_value_name_float(0, "money", money);
+cache_get_value_name_bool(0, "banned", banned);
+cache_is_value_name_null(0, "email", sem_email);
+
+// As macros escolhem a versão por nome ou por índice:
+cache_get_value_int(0, "id", id);   // = cache_get_value_name_int
+cache_get_value_int(0, 0, id);      // = cache_get_value_index_int
+```
+
+- Retornam `1` em caso de sucesso e `0` quando não há cache ativo, a linha ou
+  a coluna não existe, ou o valor não é numérico (nas versões `_int`, `_float`
+  e `_bool`). Em caso de falha, a variável de destino não é alterada.
+- `cache_is_value_index_null` / `cache_is_value_name_null` indicam se o valor
+  é `NULL` no banco. As natives antigas e `cache_get_value_*` em string
+  devolvem o texto `"NULL"` nesse caso, o que não diferencia de uma coluna que
+  contenha a palavra `NULL`; as versões numéricas falham com `NULL`.
+- As macros `cache_get_value`, `cache_get_value_int`, `cache_get_value_float`,
+  `cache_get_value_bool` e `cache_is_value_null` só reconhecem o nome da
+  coluna escrito como texto literal. Com o nome em uma variável, use a versão
+  `_name` diretamente.
+- `cache_get_field_type(indice)` retorna o tipo da coluna
+  (`E_MYSQL_FIELD_TYPE`, por exemplo `MYSQL_TYPE_LONG` ou
+  `MYSQL_TYPE_VAR_STRING`) ou `MYSQL_TYPE_INVALID`.
+- `cache_unset_active()` desativa o cache ativo sem apagá-lo; um cache salvo
+  com `cache_save` continua válido. `cache_is_any_active()` informa se há
+  algum cache ativo.
+- `orm_clear_vars(orm)` zera todas as variáveis associadas ao ORM, inclusive a
+  chave.
+
+### Vários resultados: `CALL` e várias queries de uma vez
+
+Um `CALL` de stored procedure devolve um resultado por `SELECT`, mais o status
+do próprio `CALL`. Antes, só o primeiro ficava disponível; agora todos ficam no
+cache, e `cache_set_result` escolhe qual as natives de cache leem.
+
+```pawn
+mysql_tquery(g_SQL, "CALL carregar_conta(42)", "OnContaCarregada");
+
+public OnContaCarregada()
+{
+    new total;
+    cache_get_result_count(total);   // ou cache_num_results()
+
+    cache_set_result(0);             // 1º SELECT da procedure (padrão)
+    // ... cache_get_value_name(...)
+    cache_set_result(1);             // 2º SELECT
+    // ...
+}
+```
+
+- O índice começa em `0`, que é o selecionado por padrão. Um índice inválido
+  retorna `0` e mantém a seleção atual.
+- Cada resultado tem as próprias linhas, colunas, `cache_affected_rows`,
+  `cache_insert_id` e `cache_warning_count`. Um `cache_save` guarda todos.
+- `orm_apply_cache(orm, linha, resultado = 0)` aceita o índice do resultado.
+
+Para mandar várias queries separadas por `;` em uma única chamada, ative
+`multi_statements` antes de conectar:
+
+```pawn
+mysql_option(MULTI_STATEMENTS, 1);   // vale para as conexões criadas depois
+new g_SQL = mysql_connect(...);
+// ou, no mysql.ini: multi_statements = true
+```
+
+Fica desativado por padrão porque, com ele, uma SQL injection pode executar
+qualquer comando extra. Se uma das queries falhar, as anteriores já foram
+executadas, o callback não é chamado e `OnQueryError` recebe o erro.
+
+### Arrays e bool nos parâmetros do callback
+
+Além de `d`, `i`, `f` e `s`, o formato do callback aceita:
+
+- `a`: um array, que **precisa** ser seguido de `d` ou `i` com o tamanho. O
+  callback recebe o array e o tamanho. O plugin copia o array na hora da
+  chamada; mudanças posteriores não afetam o callback. Tamanho máximo: 65536
+  células.
+- `b`: um bool (igual a `d`).
+
+```pawn
+new itens[3] = { 10, 20, 30 };
+mysql_tquery(g_SQL, "UPDATE ...", "OnSalvo", "adb", itens, sizeof itens, true);
+
+forward OnSalvo(const itens[], tamanho, bool:notificar);
+public OnSalvo(const itens[], tamanho, bool:notificar) { ... }
+```
+
+Um `a` sem o tamanho em seguida, ou com tamanho negativo ou acima do limite,
+faz a native retornar `0` sem enviar a query.
 
 ## Compilação local
 
