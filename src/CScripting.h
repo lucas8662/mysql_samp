@@ -85,10 +85,12 @@ namespace Native
 	AMX_DECLARE_NATIVE(cache_get_row);
 	AMX_DECLARE_NATIVE(cache_get_row_int);
 	AMX_DECLARE_NATIVE(cache_get_row_float);
+	AMX_DECLARE_NATIVE(cache_get_row_bool);
 
 	AMX_DECLARE_NATIVE(cache_get_field_content);
 	AMX_DECLARE_NATIVE(cache_get_field_content_int);
 	AMX_DECLARE_NATIVE(cache_get_field_content_float);
+	AMX_DECLARE_NATIVE(cache_get_field_content_bool);
 
 	AMX_DECLARE_NATIVE(cache_save);
 	AMX_DECLARE_NATIVE(cache_delete);

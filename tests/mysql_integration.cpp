@@ -306,6 +306,21 @@ int main(int argc, char **argv)
         CHECK(Call("cache_get_value_index", { 0, 1, dest, 64 }) == 1 && ReadStr(dest) == "O'Brien");
         CHECK(Call("cache_get_value_name", { 0, Str("name"), dest, 64 }) == 1 && ReadStr(dest) == "O'Brien");
 
+        // R39-style bool: non-zero number is true; NULL/text/unknown are false
+        CHECK(Call("cache_get_field_content_bool", { 0, Str("id"), h }) == 1);
+        CHECK(Call("cache_get_field_content_bool", { 0, Str("flag_off"), h }) == 0);
+        CHECK(Call("cache_get_field_content_bool", { 0, Str("flag_big"), h }) == 1);
+        CHECK(Call("cache_get_field_content_bool", { 0, Str("nothing"), h }) == 0);
+        CHECK(Call("cache_get_field_content_bool", { 0, Str("name"), h }) == 0);
+        CHECK(Call("cache_get_field_content_bool", { 0, Str("missing"), h }) == 0);
+        CHECK(Call("cache_get_row_bool", { 0, 0, h }) == 1);
+        CHECK(Call("cache_get_row_bool", { 0, 5, h }) == 0);
+        CHECK(Call("cache_get_row_bool", { 0, 6, h }) == 1);
+        CHECK(Call("cache_get_row_bool", { 0, 3, h }) == 0);
+        CHECK(Call("cache_get_row_bool", { 0, 1, h }) == 0);
+        CHECK(Call("cache_get_row_bool", { 0, 7, h }) == 0);
+        CHECK(Call("cache_get_row_bool", { 1, 0, h }) == 0);
+
         // SQL NULL vs. the text 'NULL'
         *Phys(ref) = -5;
         CHECK(Call("cache_is_value_name_null", { 0, Str("nothing"), ref }) == 1 && *Phys(ref) == 1);
@@ -319,14 +334,14 @@ int main(int argc, char **argv)
         CHECK(Call("cache_get_value_name_int", { 0, Str("name"), ref }) == 0 && *Phys(ref) == -5);
         CHECK(Call("cache_get_value_name_int", { 0, Str("missing"), ref }) == 0 && *Phys(ref) == -5);
         CHECK(Call("cache_get_value_index_int", { 1, 0, ref }) == 0 && *Phys(ref) == -5);
-        CHECK(Call("cache_get_value_index_float", { 0, 5, ref }) == 0 && *Phys(ref) == -5);
+        CHECK(Call("cache_get_value_index_float", { 0, 7, ref }) == 0 && *Phys(ref) == -5);
         CHECK(Call("cache_is_value_index_null", { 0, -1, ref }) == 0 && *Phys(ref) == -5);
         CHECK(Call("cache_get_value_index", { -1, 0, dest, 64 }) == 0);
 
         CHECK(Call("cache_get_field_type", { 0 }) == 3);   // MYSQL_TYPE_LONG
         CHECK(Call("cache_get_field_type", { 1 }) == 253); // MYSQL_TYPE_VAR_STRING
         CHECK(Call("cache_get_field_type", { 2 }) == 4);   // MYSQL_TYPE_FLOAT
-        CHECK(Call("cache_get_field_type", { 5 }) == -1);
+        CHECK(Call("cache_get_field_type", { 7 }) == -1);
 
         // unset_active detaches the cache; the callback result is still freed
         CHECK(Call("cache_unset_active", {}) == 1);
@@ -334,7 +349,7 @@ int main(int argc, char **argv)
         CHECK(Call("cache_get_value_index_int", { 0, 0, ref }) == 0);
         CHECK(Call("cache_get_field_type", { 0 }) == -1);
     });
-    CHECK(Call("mysql_tquery", { h, Str("SELECT id, name, score, NULL AS nothing, 'NULL' AS literal FROM it_test"),
+    CHECK(Call("mysql_tquery", { h, Str("SELECT id, name, score, NULL AS nothing, 'NULL' AS literal, 0 AS flag_off, 5 AS flag_big FROM it_test"),
         Str("OnValues"), Str("") }) == 1);
     CHECK(TickUntil([&] { return valueCalls == 1; }));
     CHECK(Call("cache_is_any_active", {}) == 0);
