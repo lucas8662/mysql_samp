@@ -128,10 +128,12 @@ extern "C" const AMX_NATIVE_INFO native_list[] =
 	AMX_DEFINE_NATIVE(cache_get_row)
 	AMX_DEFINE_NATIVE(cache_get_row_int)
 	AMX_DEFINE_NATIVE(cache_get_row_float)
+	AMX_DEFINE_NATIVE(cache_get_row_bool)
 
 	AMX_DEFINE_NATIVE(cache_get_field_content)
 	AMX_DEFINE_NATIVE(cache_get_field_content_int)
 	AMX_DEFINE_NATIVE(cache_get_field_content_float)
+	AMX_DEFINE_NATIVE(cache_get_field_content_bool)
 
 	AMX_DEFINE_NATIVE(cache_save)
 	AMX_DEFINE_NATIVE(cache_delete)

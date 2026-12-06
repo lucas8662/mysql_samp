@@ -200,10 +200,12 @@ native cache_get_field_name(field_index, destination[], connectionHandle = 1, ma
 native cache_get_row(row, field_idx, destination[], connectionHandle = 1, max_len = sizeof(destination));
 native cache_get_row_int(row, field_idx, connectionHandle = 1);
 native Float:cache_get_row_float(row, field_idx, connectionHandle = 1);
+native bool:cache_get_row_bool(row, field_idx, connectionHandle = 1);
 
 native cache_get_field_content(row, const field_name[], destination[], connectionHandle = 1, max_len = sizeof(destination));
 native cache_get_field_content_int(row, const field_name[], connectionHandle = 1);
 native Float:cache_get_field_content_float(row, const field_name[], connectionHandle = 1);
+native bool:cache_get_field_content_bool(row, const field_name[], connectionHandle = 1);
 
 native Cache:cache_save(connectionHandle = 1);
 native cache_delete(Cache:cache_id, connectionHandle = 1);

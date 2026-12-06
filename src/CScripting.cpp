@@ -813,6 +813,30 @@ AMX_DECLARE_NATIVE(Native::cache_get_row_float)
 	return amx_ftoc(return_val);
 }
 
+// native bool:cache_get_row_bool(row, field_idx, connectionHandle = 1);
+// true for any non-zero number (MySQL BOOL/TINYINT(1) columns hold 0 or 1).
+AMX_DECLARE_NATIVE(Native::cache_get_row_bool)
+{
+	const unsigned int connection_id = params[3];
+	const unsigned int
+		row_idx = params[1],
+		field_idx = params[2];
+	CLog::Get()->LogFunction(LOG_DEBUG, "cache_get_row_bool", "row: %d, field_idx: %d, connection: %d", row_idx, field_idx, connection_id);
+
+	if (CMySQLHandle::GetActiveHandle() == NULL)
+		return CLog::Get()->LogFunction(LOG_WARNING, "cache_get_row_bool", "no active cache");
+
+
+	int value = 0;
+	if (ConvertStrToInt(CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetRowData(row_idx, field_idx), value) == false)
+	{
+		CLog::Get()->LogFunction(LOG_ERROR, "cache_get_row_bool", "invalid datatype");
+		return 0;
+	}
+
+	return value != 0 ? 1 : 0;
+}
+
 // native cache_get_field_content(row, const field_name[], destination[], connectionHandle = 1, max_len=sizeof(destination));
 AMX_DECLARE_NATIVE(Native::cache_get_field_content)
 {
@@ -877,6 +901,30 @@ AMX_DECLARE_NATIVE(Native::cache_get_field_content_float)
 	}
 
 	return amx_ftoc(return_val);
+}
+
+// native bool:cache_get_field_content_bool(row, const field_name[], connectionHandle = 1);
+// true for any non-zero number (MySQL BOOL/TINYINT(1) columns hold 0 or 1).
+AMX_DECLARE_NATIVE(Native::cache_get_field_content_bool)
+{
+	const unsigned int connection_id = params[3];
+	const unsigned int row_idx = params[1];
+	const char *field_name = NULL;
+	amx_StrParam(amx, params[2], field_name);
+	CLog::Get()->LogFunction(LOG_DEBUG, "cache_get_field_content_bool", "row: %d, field_name: \"%s\", connection: %d", row_idx, field_name, connection_id);
+
+	if (CMySQLHandle::GetActiveHandle() == NULL)
+		return CLog::Get()->LogFunction(LOG_WARNING, "cache_get_field_content_bool", "no active cache");
+
+
+	int value = 0;
+	if (ConvertStrToInt(CMySQLHandle::GetActiveHandle()->GetActiveResult()->Selected()->GetRowDataByName(row_idx, field_name), value) == false)
+	{
+		CLog::Get()->LogFunction(LOG_ERROR, "cache_get_field_content_bool", "invalid datatype");
+		return 0;
+	}
+
+	return value != 0 ? 1 : 0;
 }
 
 // native cache_get_query_exec_time(E_EXECTIME_UNIT:unit = UNIT_MICROSECONDS);
