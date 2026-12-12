@@ -1,6 +1,6 @@
 # Plugin MySQL para SA:MP / open.mp
 
-Plugin MySQL **v1.0.0** para Pawn, compatível com a API R39-6, atualizado para usar o **MariaDB Connector/C 3.4.12**.
+Plugin MySQL **v1.1.0** para Pawn, compatível com a API R39-6, atualizado para usar o **MariaDB Connector/C 3.4.12**.
 Ele mantém as mesmas natives e a mesma include `a_mysql.inc`, portanto os
 gamemodes existentes não precisam ser alterados.
 

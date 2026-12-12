@@ -1,5 +1,5 @@
 /**
- * MySQL plugin v1.0.0 (R39 API)
+ * MySQL plugin v1.1.0 (R39 API)
  */
 
 
