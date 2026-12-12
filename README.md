@@ -1,6 +1,6 @@
 # Plugin MySQL para SA:MP / open.mp
 
-Plugin MySQL **v1.0.0** para Pawn, compatível com a API R39-6, atualizado para usar o **MariaDB Connector/C 3.4.11**.
+Plugin MySQL **v1.0.0** para Pawn, compatível com a API R39-6, atualizado para usar o **MariaDB Connector/C 3.4.12**.
 Ele mantém as mesmas natives e a mesma include `a_mysql.inc`, portanto os
 gamemodes existentes não precisam ser alterados.
 
@@ -52,12 +52,12 @@ retornados pelo servidor MySQL/MariaDB.
 
 ## Alterações desta atualização
 
-- MariaDB Connector/C 3.4.11 incluído em `third_party/mariadb-connector-c`.
-- Fonte oficial fixada na tag `v3.4.11`, commit
-  `be67a4fc1e0493913732df90e562f122bff9dfe3` do
-  [MariaDB Connector/C](https://github.com/mariadb-corporation/mariadb-connector-c/tree/v3.4.11).
-  Inclui correções de TLS, validação de resultados recebidos e prepared
-  statements; a API Pawn e as opções de autenticação do plugin permanecem iguais.
+- MariaDB Connector/C 3.4.12 incluído em `third_party/mariadb-connector-c`.
+- Fonte oficial fixada na tag `v3.4.12`, commit
+  `660ebb9518d6aad20d2aa09386909880a3d6ae06` do
+  [MariaDB Connector/C](https://github.com/mariadb-corporation/mariadb-connector-c/tree/v3.4.12).
+  Reforça a validação de pacotes recebidos do servidor (resultados, prepared
+  statements, charsets e GnuTLS); a API Pawn e as opções de autenticação do plugin permanecem iguais.
 - Plugins de autenticação MySQL 8 compilados de forma estática.
 - Removida a dependência antiga de `libmysqlclient_r`.
 - Corrigida a cópia do cache de resultados para usar `mysql_fetch_lengths()`,
