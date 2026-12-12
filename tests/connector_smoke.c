@@ -27,7 +27,7 @@ int main(int argc, char **argv)
     close_connection = dlsym(plugin, "mysql_close");
     find_auth = dlsym(plugin, "mysql_client_find_plugin");
     assert(initialize && finish && version && create && close_connection && find_auth);
-    assert(strcmp(version(), "3.4.11") == 0);
+    assert(strcmp(version(), "3.4.12") == 0);
     assert(initialize(0, NULL, NULL) == 0);
     connection = create(NULL);
     assert(connection);
@@ -36,6 +36,6 @@ int main(int argc, char **argv)
     close_connection(connection);
     finish();
     assert(dlclose(plugin) == 0);
-    puts("Connector/C 3.4.11: load, initialization and MySQL 8 auth plugins OK");
+    puts("Connector/C 3.4.12: load, initialization and MySQL 8 auth plugins OK");
     return 0;
 }
